@@ -141,6 +141,7 @@ parser.add_argument("-n", "--no-fail", help="never exit with code other than 0 e
 parser.add_argument("-p", "--pages", help="prepare documentation for github pages to output directory", action="store_true")
 parser.add_argument("-s", "--style", help="the style.css file", default="style.css")
 parser.add_argument("-r", "--recursive", action="store_true")
+parser.add_argument("-m", "--misses", help="list every miss", action="store_true")
 
 args = parser.parse_args()
 
@@ -150,8 +151,9 @@ has_unmatched_info = False
 matches: dict[DeclInfo, int] = defaultdict(int)
 infos: list[CompatInfo] = []
 infos_by_being: dict[str, list[CompatInfo]] = defaultdict(list)
+missed: list[str] = []
 def do():
-    global has_unmatched_info, matches, infos, infos_by_being
+    global has_unmatched_info, matches, infos, infos_by_being, missed
 
     if not args.github and is_in_github_actions:
         print("skipping post-build event")
@@ -235,6 +237,11 @@ def do():
         scope: set = set()
         matched: set = set()
 
+        for class_idx, c in enumerate(core_contents["classes"]):
+            for kind in class_beings:
+                for idx in range(len(c.get(pluralize(kind), []))):
+                    scope.add((kind, class_idx, idx))
+
         def count(key, info: CompatInfo):
             info.matched = True
             if key not in matched:
@@ -259,14 +266,26 @@ def do():
                 class_idx = class_index(info)
                 if class_idx is None:
                     continue
-                for kind in class_beings:
-                    for idx in range(len(core_contents["classes"][class_idx][pluralize(kind)])):
-                        scope.add((kind, class_idx, idx))
                 for idx, thing in enumerate(core_contents["classes"][class_idx][pluralize(being_key)]):
                     if member_decl(being_key, thing) in info.wanted:
                         count((being_key, class_idx, idx), info)
 
         misses = len(scope) - len(matched)
+
+        def describe(key):
+            if len(key) == 3:
+                kind, class_idx, idx = key
+                c = core_contents["classes"][class_idx]
+                return f'{kind} of {c.get("ns") or "Global"}::{c["name"]}: {member_decl(kind, c[pluralize(kind)][idx])}'
+            being_key, idx = key
+            being = being_key if being_key != "global" else "prop"
+            thing = core_contents[pluralize(being)][idx]
+            return f'{being_key} in {thing.get("ns") or "Global"}: {thing["decl" if being not in ["enum", "prop"] else "name"]}'
+
+        missed = sorted(describe(key) for key in scope - matched)
+        if args.misses:
+            for line in missed:
+                print(f"miss: {line}")
 
     for being in infos_by_being:
         for info in infos_by_being[being]:
@@ -274,8 +293,8 @@ def do():
                 print(f"unmatched info: {info}")
                 has_unmatched_info = True
 
-    complete = (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if misses else 0
-    non_partial = (matches[DeclInfo.Full] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if misses else 0
+    complete = (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if (misses + matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) else 0
+    non_partial = (matches[DeclInfo.Full] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if (misses + matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) else 0
 
     print(f'{"".join(f"{matches[m]} {m.value} matches, " if matches[m] != 1 else f"{matches[m]} {m.value} match, " for m in matches)}{misses} {"misses" if misses != 1 else "miss"}')
     print(f'{complete:.2%} complete, {non_partial:.2%} non-partial')
@@ -309,7 +328,8 @@ if args.pages:
                 "export": 
                 {
                     "time": str(datetime.datetime.now()),
-                    "matches": {key.value: value for key, value in matches.items()}
+                    "matches": {key.value: value for key, value in matches.items()},
+                    "misses": missed
                 }, 
                 "compats": infos
             }, 
