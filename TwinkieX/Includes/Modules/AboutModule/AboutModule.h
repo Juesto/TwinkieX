@@ -7,6 +7,7 @@
 class AboutModule : public IModule
 {
 	bool AboutWindowVisible = false;
+	bool BannerLoaded = false;
 	ResourceLoader Loader;
 	Texture TwinkieXBanner;
 public:

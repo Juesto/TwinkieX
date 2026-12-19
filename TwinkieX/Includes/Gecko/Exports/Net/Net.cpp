@@ -2,8 +2,21 @@
 #include "Net.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Global/MemoryBuffer/MemoryBuffer.h>
+#include <Gecko/Awaitable.h>
+#include <Gecko/Exports/Json/ExportJson.h>
+#include <angelscript/sdk/add_on/scriptdictionary/scriptdictionary.h>
 #include <fstream>
 #include <filesystem>
+
+class HttpRequestAwaitable final : public Gecko::Awaitable
+{
+	HttpRequest* Request;
+public:
+	HttpRequestAwaitable(HttpRequest* Request) : Request(Request) { Request->AddRef(); }
+	~HttpRequestAwaitable() { Request->RemoveRef(); }
+
+	bool IsRunning() const override { return !Request->Finished(); }
+};
 
 namespace Gecko::Exports::Net
 {
@@ -42,6 +55,244 @@ namespace Gecko::Exports::Net
 		Bytes.assign((const uint8_t*)Str.data(), (const uint8_t*)Str.data() + Str.size());
 	}
 
+	static int s_StringTypeId = 0;
+
+	static void ApplyHeaders(HttpRequest* Req)
+	{
+		if (not Req->Headers) return;
+		for (auto It = Req->Headers->begin(); It != Req->Headers->end(); It++)
+		{
+			std::u8string Key = FromStr(It.GetKey());
+			for (char8_t& Char : Key) if (Char >= u8'A' and Char <= u8'Z') Char = (char8_t)(Char | 32);
+
+			int TypeId = It.GetTypeId();
+			std::string Value;
+			if (TypeId == s_StringTypeId) Value = *(const std::string*)It.GetAddressOfValue();
+			else if (TypeId == asTYPEID_INT64) Value = std::to_string(*(const asINT64*)It.GetAddressOfValue());
+			else if (TypeId == asTYPEID_DOUBLE) Value = std::format("{}", *(const double*)It.GetAddressOfValue());
+			else continue;
+			Req->ReqHeadersInOut[Key] = FromStr(Value);
+		}
+	}
+
+	/*
+	!CompatMeta
+	for     Net
+	with    int ResponseCode()
+	with    string Error()
+	with    dictionary@ ResponseHeaders()
+	with    Json::Value@ Json()
+	being   method
+	of      HttpRequest
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static int HttpRequest_ResponseCode(HttpRequest* Req)
+	{
+		return Req->Finished() ? Req->StatusCode : 0;
+	}
+	NET_HTTPREQUEST_METHOD("int ResponseCode()", asFUNCTION(HttpRequest_ResponseCode), asCALL_CDECL_OBJLAST);
+
+	static std::string HttpRequest_Error(HttpRequest* Req)
+	{
+		return Req->Finished() ? ToStr(Req->LastErr) : std::string();
+	}
+	NET_HTTPREQUEST_METHOD("string Error()", asFUNCTION(HttpRequest_Error), asCALL_CDECL_OBJLAST);
+
+	static CScriptDictionary* HttpRequest_ResponseHeaders(HttpRequest* Req)
+	{
+		asIScriptContext* Ctx = asGetActiveContext();
+		CScriptDictionary* Result = CScriptDictionary::Create(Ctx->GetEngine());
+		if (not Req->Finished()) return Result;
+		for (const auto& Header : Req->ResponseHeadersOut)
+		{
+			std::string Value = ToStr(Header.second);
+			Result->Set(ToStr(Header.first), &Value, s_StringTypeId);
+		}
+		return Result;
+	}
+	NET_HTTPREQUEST_METHOD("dictionary@ ResponseHeaders()", asFUNCTION(HttpRequest_ResponseHeaders), asCALL_CDECL_OBJLAST);
+
+	static Json::Value* HttpRequest_Json(HttpRequest* Req)
+	{
+		if (not Req->Finished())
+		{
+			if (auto Ctx = asGetActiveContext()) Ctx->SetException("The request hasn't finished yet");
+			return nullptr;
+		}
+		std::string Error;
+		Json::Value* Root = Json::Parse(std::string_view((const char*)Req->DataOut.data(), Req->DataOut.size()), Error);
+		if (not Root)
+		{
+			if (auto Ctx = asGetActiveContext()) Ctx->SetException(("Json parse error: " + Error).c_str());
+		}
+		return Root;
+	}
+	NET_HTTPREQUEST_METHOD("Json::Value@ Json()", asFUNCTION(HttpRequest_Json), asCALL_CDECL_OBJLAST);
+
+	/*
+	!CompatMeta
+	for     Net
+	with    dictionary@ Headers
+	being   prop
+	of      HttpRequest
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static CScriptDictionary* HttpRequest_GetHeaders(HttpRequest* Req)
+	{
+		if (not Req->Headers) Req->Headers = CScriptDictionary::Create(asGetActiveContext()->GetEngine());
+		Req->Headers->AddRef();
+		return Req->Headers;
+	}
+	NET_HTTPREQUEST_METHOD("dictionary@ get_Headers() property", asFUNCTION(HttpRequest_GetHeaders), asCALL_CDECL_OBJLAST);
+
+	static void HttpRequest_SetHeaders(CScriptDictionary* Headers, HttpRequest* Req)
+	{
+		if (Req->Headers) Req->Headers->Release();
+		Req->Headers = Headers;
+	}
+	NET_HTTPREQUEST_METHOD("void set_Headers(dictionary@) property", asFUNCTION(HttpRequest_SetHeaders), asCALL_CDECL_OBJLAST);
+
+	struct FormPair
+	{
+		std::string Name;
+		std::string Value;
+	};
+
+	static std::string FormEncode(const std::string& Text)
+	{
+		std::string Out;
+		for (unsigned char Char : Text)
+		{
+			if (isalnum(Char) or Char == '*' or Char == '-' or Char == '.' or Char == '_') Out += (char)Char;
+			else if (Char == ' ') Out += '+';
+			else Out += std::format("%{:02X}", Char);
+		}
+		return Out;
+	}
+
+	static int FormHex(char Char)
+	{
+		if (Char >= '0' and Char <= '9') return Char - '0';
+		if (Char >= 'a' and Char <= 'f') return Char - 'a' + 10;
+		if (Char >= 'A' and Char <= 'F') return Char - 'A' + 10;
+		return -1;
+	}
+
+	static std::string FormDecode(std::string_view Text)
+	{
+		std::string Out;
+		for (size_t Idx = 0; Idx < Text.size(); Idx++)
+		{
+			char Char = Text[Idx];
+			if (Char == '+') Out += ' ';
+			else if (Char == '%' and Idx + 2 < Text.size() and FormHex(Text[Idx + 1]) >= 0 and FormHex(Text[Idx + 2]) >= 0)
+			{
+				Out += (char)((FormHex(Text[Idx + 1]) << 4) | FormHex(Text[Idx + 2]));
+				Idx += 2;
+			}
+			else Out += Char;
+		}
+		return Out;
+	}
+
+	/*
+	!CompatMeta
+	for     Net
+	with    ~FormPair()
+	with    FormPair()
+	with    FormPair(const Net::FormPair&in)
+	being   behavior
+	of      FormPair
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static void FormPair_Construct(FormPair* Self) { new (Self) FormPair(); }
+	GECKO_EXPORT_BEHAVIOUR(s_Exports, "Net", "FormPair", asBEHAVE_CONSTRUCT, "void f()", asFUNCTION(FormPair_Construct), asCALL_CDECL_OBJLAST);
+
+	static void FormPair_ConstructCopy(const FormPair& Other, FormPair* Self) { new (Self) FormPair(Other); }
+	GECKO_EXPORT_BEHAVIOUR(s_Exports, "Net", "FormPair", asBEHAVE_CONSTRUCT, "void f(const Net::FormPair&in)", asFUNCTION(FormPair_ConstructCopy), asCALL_CDECL_OBJLAST);
+
+	static void FormPair_Destruct(FormPair* Self) { Self->~FormPair(); }
+	GECKO_EXPORT_BEHAVIOUR(s_Exports, "Net", "FormPair", asBEHAVE_DESTRUCT, "void f()", asFUNCTION(FormPair_Destruct), asCALL_CDECL_OBJLAST);
+
+	/*
+	!CompatMeta
+	for     Net
+	with    Net::FormPair& opAssign(const Net::FormPair&in)
+	with    string ToString() const
+	being   method
+	of      FormPair
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static FormPair& FormPair_Assign(const FormPair& Other, FormPair* Self) { return *Self = Other; }
+	GECKO_EXPORT_METHOD(s_Exports, "Net", "FormPair", "Net::FormPair& opAssign(const Net::FormPair&in)", asFUNCTION(FormPair_Assign), asCALL_CDECL_OBJLAST);
+
+	static std::string FormPair_ToString(const FormPair* Self) { return FormEncode(Self->Name) + "=" + FormEncode(Self->Value); }
+	GECKO_EXPORT_METHOD(s_Exports, "Net", "FormPair", "string ToString() const", asFUNCTION(FormPair_ToString), asCALL_CDECL_OBJLAST);
+
+	/*
+	!CompatMeta
+	for     Net
+	with    string Name
+	with    string Value
+	being   prop
+	of      FormPair
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	GECKO_EXPORT_PROP(s_Exports, "Net", "FormPair", "string Name", asOFFSET(FormPair, Name));
+	GECKO_EXPORT_PROP(s_Exports, "Net", "FormPair", "string Value", asOFFSET(FormPair, Value));
+
+	/*
+	!CompatMeta
+	for     Net
+	with    FormPair[]@ ParseUrlEncodedForm(const string&in input)
+	with    string WriteUrlEncodedForm(const FormPair[]&in pairs)
+	being   function
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static CScriptArray* ParseUrlEncodedForm(const std::string& Input)
+	{
+		CScriptArray* Result = CScriptArray::Create(asGetActiveContext()->GetEngine()->GetTypeInfoByDecl("array<Net::FormPair>"));
+		std::string_view Rest = Input;
+		if (not Rest.empty() and Rest[0] == '?') Rest.remove_prefix(1);
+		while (not Rest.empty())
+		{
+			size_t Amp = Rest.find('&');
+			std::string_view Part = Rest.substr(0, Amp);
+			Rest = Amp == std::string_view::npos ? std::string_view() : Rest.substr(Amp + 1);
+			if (Part.empty()) continue;
+
+			size_t Equals = Part.find('=');
+			FormPair Pair{ FormDecode(Part.substr(0, Equals)), Equals == std::string_view::npos ? std::string() : FormDecode(Part.substr(Equals + 1)) };
+			Result->InsertLast(&Pair);
+		}
+		return Result;
+	}
+	NET_FN("FormPair[]@ ParseUrlEncodedForm(const string&in input)", ParseUrlEncodedForm);
+
+	static std::string WriteUrlEncodedForm(const CScriptArray& Pairs)
+	{
+		std::string Out;
+		for (asUINT Idx = 0; Idx < Pairs.GetSize(); Idx++)
+		{
+			if (Idx) Out += '&';
+			Out += FormPair_ToString((const FormPair*)Pairs.At(Idx));
+		}
+		return Out;
+	}
+	NET_FN("string WriteUrlEncodedForm(const FormPair[]&in pairs)", WriteUrlEncodedForm);
+
 	static HttpRequest* StartNewRequest(const std::string& Url, const char8_t* Verb, const std::string& Data, const std::string& ContentType)
 	{
 		HttpRequest* Req = new HttpRequest(FromStr(Url));
@@ -59,7 +310,7 @@ namespace Gecko::Exports::Net
 	as      HttpMethod
 	being   enum
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	NET_HTTPMETHOD_ENUM({"Get" C "Post" C "Head" C "Put" C "Delete" C "Patch"}, {0, 1, 2, 3, 4, 5});
@@ -72,7 +323,7 @@ namespace Gecko::Exports::Net
 	of      HttpRequest
 	being   prop
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	NET_HTTPREQUEST_PROP("string Url", asOFFSET(HttpRequest, Url));
@@ -85,7 +336,7 @@ namespace Gecko::Exports::Net
 	being   prop
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	NET_HTTPREQUEST_PROP("bool Redirect", asOFFSET(HttpRequest, Redirect));
@@ -98,7 +349,7 @@ namespace Gecko::Exports::Net
 	being   prop
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int HttpRequest_get_Method(HttpRequest* Req)
@@ -126,7 +377,7 @@ namespace Gecko::Exports::Net
 	being   prop
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static std::string HttpRequest_get_Body(HttpRequest* Req)
@@ -149,7 +400,7 @@ namespace Gecko::Exports::Net
 	being   behavior
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpRequest_Factory()
@@ -166,7 +417,7 @@ namespace Gecko::Exports::Net
 	being   behavior
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpRequest_FactoryUrl(const std::string& Url)
@@ -183,7 +434,7 @@ namespace Gecko::Exports::Net
 	being   behavior
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpRequest_FactoryUrlBody(const std::string& Url, const std::string& Body)
@@ -199,37 +450,47 @@ namespace Gecko::Exports::Net
 	!CompatMeta
 	for     Net
 	with    awaitable@ Start()
-	as      bool Start()
+	as      awaitable@ Start()
 	being   method
 	of      HttpRequest
-	declare partial
-	since   v0.1.1
-	reason  awaitable is not implemented. Returns whether the request could be started.
+	declare full
+	since   v1.0.0
 	!CompatMeta
 	*/
-	static bool HttpRequest_Start(HttpRequest* Req)
+	static Gecko::Awaitable* HttpRequest_Start(HttpRequest* Req)
 	{
-		return Req->Start();
+		if (!Req->HasStarted())
+		{
+			ApplyHeaders(Req);
+			Req->Start();
+		}
+		return new HttpRequestAwaitable(Req);
 	}
-	NET_HTTPREQUEST_METHOD("bool Start()", asFUNCTION(HttpRequest_Start), asCALL_CDECL_OBJLAST);
+	NET_HTTPREQUEST_METHOD("awaitable@ Start()", asFUNCTION(HttpRequest_Start), asCALL_CDECL_OBJLAST);
 
 	/*
 	!CompatMeta
 	for     Net
 	with    awaitable@ StartToFile(const string&in path)
-	as      bool StartToFile(const string&in path)
+	as      awaitable@ StartToFile(const string&in path)
 	being   method
 	of      HttpRequest
-	declare partial
-	since   v0.1.1
-	reason  awaitable is not implemented. Returns whether the request could be started.
+	declare full
+	since   v1.0.0
 	!CompatMeta
 	*/
-	static bool HttpRequest_StartToFile(const std::string& Path, HttpRequest* Req)
+	static Gecko::Awaitable* HttpRequest_StartToFile(const std::string& Path, HttpRequest* Req)
 	{
-		return Req->StartToFile(FromStr(Path));
+		if (Req->HasStarted())
+		{
+			if (auto Ctx = asGetActiveContext()) Ctx->SetException("The request has already been started");
+			return nullptr;
+		}
+		ApplyHeaders(Req);
+		Req->StartToFile(FromStr(Path));
+		return new HttpRequestAwaitable(Req);
 	}
-	NET_HTTPREQUEST_METHOD("bool StartToFile(const string&in path)", asFUNCTION(HttpRequest_StartToFile), asCALL_CDECL_OBJLAST);
+	NET_HTTPREQUEST_METHOD("awaitable@ StartToFile(const string&in path)", asFUNCTION(HttpRequest_StartToFile), asCALL_CDECL_OBJLAST);
 
 	/*
 	!CompatMeta
@@ -239,7 +500,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	NET_HTTPREQUEST_METHOD("bool Finished()", asMETHOD(HttpRequest, Finished), asCALL_THISCALL);
@@ -252,7 +513,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int64_t HttpRequest_ProgressDownload(HttpRequest* Req)
@@ -269,7 +530,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int64_t HttpRequest_ProgressDownloadTotal(HttpRequest* Req)
@@ -286,7 +547,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int64_t HttpRequest_ProgressUpload(HttpRequest* Req)
@@ -303,7 +564,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int64_t HttpRequest_ProgressUploadTotal(HttpRequest* Req)
@@ -319,12 +580,20 @@ namespace Gecko::Exports::Net
 	as      void Cancel()
 	being   method
 	of      HttpRequest
-	declare partial
-	since   v0.1.1
-	reason  Does not throw an exception when the request has not been started.
+	declare full
+	since   v1.0.0
 	!CompatMeta
 	*/
-	NET_HTTPREQUEST_METHOD("void Cancel()", asMETHOD(HttpRequest, Cancel), asCALL_THISCALL);
+	static void HttpRequest_Cancel(HttpRequest* Req)
+	{
+		if (!Req->HasStarted())
+		{
+			if (auto Ctx = asGetActiveContext()) Ctx->SetException("The request has not been started");
+			return;
+		}
+		Req->Cancel();
+	}
+	NET_HTTPREQUEST_METHOD("void Cancel()", asFUNCTION(HttpRequest_Cancel), asCALL_CDECL_OBJLAST);
 
 	/*
 	!CompatMeta
@@ -334,7 +603,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static std::string HttpRequest_ResponseHeader(const std::string& Key, HttpRequest* Req)
@@ -361,7 +630,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static std::string HttpRequest_String(HttpRequest* Req)
@@ -379,7 +648,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static void HttpRequest_SaveToFile(const std::string& Path, HttpRequest* Req)
@@ -409,7 +678,7 @@ namespace Gecko::Exports::Net
 	being   method
 	of      HttpRequest
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static MemoryBuffer* HttpRequest_Buffer(HttpRequest* Req)
@@ -425,7 +694,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpGet(const string&in url)
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpGet(const std::string& Url)
@@ -441,7 +710,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpPost(const string&in url, const string&in data = "", const string&in contentType = "application/x-www-form-urlencoded")
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpPost(const std::string& Url, const std::string& Data, const std::string& ContentType)
@@ -457,7 +726,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpHead(const string&in url)
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpHead(const std::string& Url)
@@ -473,7 +742,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpPut(const string&in url, const string&in data = "", const string&in contentType = "application/x-www-form-urlencoded")
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpPut(const std::string& Url, const std::string& Data, const std::string& ContentType)
@@ -489,7 +758,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpDelete(const string&in url)
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpDelete(const std::string& Url)
@@ -505,7 +774,7 @@ namespace Gecko::Exports::Net
 	as      HttpRequest@ HttpPatch(const string&in url, const string&in data = "", const string&in contentType = "application/x-www-form-urlencoded")
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static HttpRequest* HttpPatch(const std::string& Url, const std::string& Data, const std::string& ContentType)
@@ -521,7 +790,7 @@ namespace Gecko::Exports::Net
 	as      string UrlEncode(const string&in str)
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static std::string UrlEncode(const std::string& Str)
@@ -561,7 +830,7 @@ namespace Gecko::Exports::Net
 	as      string UrlDecode(const string&in str)
 	being   function
 	declare full
-	since   v0.1.1
+	since   v1.0.0
 	!CompatMeta
 	*/
 	static int HexDigitValue(char Char)
@@ -597,8 +866,10 @@ namespace Gecko::Exports::Net
 
 	void Registrar(asIScriptEngine* Engine)
 	{
+		s_StringTypeId = Engine->GetTypeIdByDecl("string");
 		Engine->SetDefaultNamespace("Net");
 		Engine->RegisterObjectType("HttpRequest", sizeof(HttpRequest), asOBJ_REF);
+		Engine->RegisterObjectType("FormPair", sizeof(FormPair), asOBJ_VALUE | asGetTypeTraits<FormPair>());
 
 		/*
 		!CompatMeta
@@ -608,7 +879,7 @@ namespace Gecko::Exports::Net
 		being   behavior
 		of      HttpRequest
 		declare full
-		since   v0.1.1
+		since   v1.0.0
 		!CompatMeta
 		*/
 		Engine->RegisterObjectBehaviour("HttpRequest", asBEHAVE_ADDREF, "void f()", asMETHOD(HttpRequest, AddRef), asCALL_THISCALL);
@@ -621,7 +892,7 @@ namespace Gecko::Exports::Net
 		being   behavior
 		of      HttpRequest
 		declare full
-		since   v0.1.1
+		since   v1.0.0
 		!CompatMeta
 		*/
 		Engine->RegisterObjectBehaviour("HttpRequest", asBEHAVE_RELEASE, "void f()", asMETHOD(HttpRequest, RemoveRef), asCALL_THISCALL);

@@ -1,8 +1,15 @@
 #pragma once
 #include "pch.h"
 #include "Script.h"
+#include "Awaitable.h"
+#include <functional>
+#include <memory>
+#include <ranges>
 
+#include <ZipArchive/ZipArchive.h>
 #include <Twinkie/TwinkLogs/AngelscriptLoggert/AngelscriptLoggert.h>
+
+class CMwNod;
 
 namespace Gecko
 {
@@ -67,29 +74,73 @@ namespace Gecko
 	class ScriptManager
 	{
 	public:
-		std::vector<Script> Scripts;
+		std::vector<std::unique_ptr<Script>> Scripts;
 		asIScriptEngine* Engine = asCreateScriptEngine();
 		CScriptBuilder ScriptBuilder;
 		intmax_t ActiveScriptIdx = -1;
 		CallbackType ActiveCallbackType = CallbackType::Main;
 		std::chrono::milliseconds TimeoutDurationMs = 1000ms;
+		std::filesystem::path ImportsPath;
+		bool SettingsOpenRequested = false;
+		bool Running = false;
+		uint32_t MainThreadId = 0;
+		bool GameCallbacksInstalled = false;
+		std::vector<std::u8string> PendingReloads;
+		std::vector<std::u8string> PendingUnloads;
 
 		ScriptManager();
+
+		auto AllScripts()
+		{
+			return std::views::iota(size_t{ 0 }, Scripts.size()) | std::views::transform([this](size_t Idx) -> Script& { return *Scripts[Idx]; });
+		}
+		size_t IndexOf(const Script*) const;
 		~ScriptManager();
 
 		Script* GetActiveScript();
 		asIScriptContext* GetActiveContext();
 		Script* GetScriptFromCtx(asIScriptContext* Ctx);
 		bool IsExecutingRenderCallback();
+		WaitState* CurrentWaitState();
+		void StopCoroutines(Script&);
+		void RunMainTick(Script&);
+		void RunCoroutines(Script&, bool MainTick, RunContext Context);
+		void RunContextTick(RunContext);
+		void InvokeLoadCallbacks(CMwNod* Nod, uint32_t ClassId);
 
 		void RenderDevMenu();
+		bool HasSettingsUi(const Script&);
+		void RenderScriptSettings(size_t ScriptIdx);
+		void SetEnabled(size_t ScriptIdx, bool Enabled);
+		void SetFavorite(Script&, bool Favorite);
+		void LoadScriptSettings(Script&);
+		void UnloadScriptSettings(Script&);
+		void SaveScriptSettings(Script&);
+		void SaveSettings();
+		void RegisterPluginStates();
+		void RegisterPluginState(Script&);
+		void UnregisterPluginStates();
+		void OpenSettings(const Script*);
+		bool CallFunction(Script&, asIScriptFunction*, CallbackType, const std::function<void(asIScriptContext*)>& SetArgs = {}, bool* Result = nullptr);
 		void BuildAll();
-		void BuildScript(Script&);
-		bool ReloadScript(Script&);
+		void ResolvePlugins();
+		void BindImports();
+		Script* FindScript(std::string_view Identifier);
+		bool BuildScript(Script&);
 		void BuildScriptByCallback(Script&, CallbackType);
-		void RunAll(CallbackType CallbackType);
-		bool AddFromFile(const std::filesystem::path& FilePath);
-		bool AddFromSource(std::u8string Source, std::u8string ScriptName, std::filesystem::path Filepath = "");
+		bool RunAll(CallbackType CallbackType, const std::function<void(asIScriptContext*)>& SetArgs = {});
+		bool RunCallback(size_t ScriptIdx, CallbackType CallbackType, const std::function<void(asIScriptContext*)>& SetArgs = {});
+		// Adds a script from an .op archive, or from a folder whose .as files (subfolders included) are built as one script
+		// Loads a plugin while the game is running, returning null if it couldn't be loaded or built
+		Script* LoadPlugin(const std::filesystem::path&);
+		bool CheckLoadedPlugin(Script&);
+		void AddFromFile(const std::filesystem::path&, const std::u8string&);
+		void ReloadScript(Script&);
+		void RebuildScript(Script&);
+		void ProcessPendingPluginChanges();
+		// Reads and preprocesses the script's source codes from its ScriptPath
+		void LoadSources(Script&);
+		void Preprocess(std::u8string& Src, const std::vector<std::string>& Defines = {});
 	};
 
 	extern ScriptManager* TheScriptManager;

@@ -40,7 +40,7 @@
 #pragma warning(push)
 
 // DirectX (11 for TMCN, 9 otherwise)
-#ifdef MANIAPLANET
+#ifdef X64
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -58,6 +58,7 @@
 // No idea why this define is needed
 #define IMGUI_DEFINE_MATH_OPERATORS
 #define IMGUI_API __declspec(dllexport)
+#define IMPLOT_API __declspec(dllexport)
 
 // Disable all warnings emmitted by dear ImGui
 #pragma warning(disable : 4191 4582 4774 5219)
@@ -65,7 +66,7 @@
 
 #include <imgui/imgui.h>
 
-#ifdef GAMEBOX
+#ifdef X86
 #include <imgui/imgui_impl_dx9.h>
 #else
 #include <imgui/imgui_impl_dx11.h>
@@ -73,6 +74,7 @@
 
 #include <imgui/imgui_impl_win32.h>
 #include <imgui/imgui_internal.h>
+#include <implot/implot.h>
 #include <stb/stb_image.h>
 
 #pragma warning(pop)

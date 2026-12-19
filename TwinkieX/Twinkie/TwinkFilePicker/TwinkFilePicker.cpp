@@ -22,7 +22,7 @@ DWORD WINAPI TwinkFilePickerThread(LPVOID param)
         case PickModule:
         {
             OpenFileNameStruct.lpstrFilter =
-                L"Dynamic link libraries\0*.DLL\0"
+                L"TwinkieX C++ Module\0*.TXM\0"
                 L"All Files\0*.*\0"
                 ;
             break;

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "InputDisplayModule.h"
 #include <Modules/ModuleAutoExport.h>
+#include <Twinkie/TwinkUi/TwinkUi.h>
 
 const char* DashboardStyleNames[] = { "Pad", "Keyboard", "TMViz" };
 
@@ -71,55 +72,63 @@ void InputDisplayModule::Render()
 		float Brake = 0.f;
 	} InputInfo;
 
-#ifdef GAMEBOX
-#if !(defined(TM1) || defined(TMO))
-	auto Race = Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "CurrentRace");
-	if (not Race) return;
-
-	auto Car = Twinkie->ParamGet<CMwNod*>(Race, "LocalPlayerMobil");
-	if (not Car) return;
-#elif defined(TM1)
-	auto Races = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "Races"), "Nods");
-
-	CMwNod* FinalRaceNod = nullptr;
-	for (auto& RaceNod : *Races)
+#ifdef X86
+	CMwNod* Car = nullptr;
+	if (IsGame(EGame::Trackmania1))
 	{
-		auto Players = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(RaceNod, "Players");
-		if (Players->Size != 0)
+		auto Races = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "Races"), "Nods");
+
+		CMwNod* FinalRaceNod = nullptr;
+		for (auto& RaceNod : *Races)
 		{
-			FinalRaceNod = RaceNod;
-			break;
+			auto Players = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(RaceNod, "Players");
+			if (Players->Size != 0)
+			{
+				FinalRaceNod = RaceNod;
+				break;
+			}
 		}
+		if (not FinalRaceNod) return;
+
+		auto pPlayersBuffer = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(FinalRaceNod, "Players");
+		if (not pPlayersBuffer) return;
+		auto PlayersBuffer = *pPlayersBuffer;
+
+		Car = Twinkie->ParamGet<CMwNod*>(*PlayersBuffer[0], "Mobil");
 	}
-	if (not FinalRaceNod) return;
+	else if (IsGame(EGame::TrackmaniaOriginal))
+	{
+		auto Race = Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "CurrentRace");
+		if (not Race) return;
 
-	auto pPlayersBuffer = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(FinalRaceNod, "Players");
-	if (not pPlayersBuffer) return;
-	auto PlayersBuffer = *pPlayersBuffer;
+		auto pPlayersBuffer = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(Race, "Players");
+		if (not pPlayersBuffer) return;
+		auto PlayersBuffer = *pPlayersBuffer;
 
-	auto Car = Twinkie->ParamGet<CMwNod*>(*PlayersBuffer[0], "Mobil");
+		Car = Twinkie->ParamGet<CMwNod*>(*PlayersBuffer[0], "Mobil");
+	}
+	else
+	{
+		auto Race = Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "CurrentRace");
+		if (not Race) return;
+
+		Car = Twinkie->ParamGet<CMwNod*>(Race, "LocalPlayerMobil");
+	}
 	if (not Car) return;
-#elif defined(TMO)
-	auto Race = Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "CurrentRace");
-	if (not Race) return;
 
-	auto pPlayersBuffer = Twinkie->ParamGet<CFastBuffer<CMwNod*>>(Race, "Players");
-	if (not pPlayersBuffer) return;
-	auto PlayersBuffer = *pPlayersBuffer;
-
-	auto Car = Twinkie->ParamGet<CMwNod*>(*PlayersBuffer[0], "Mobil");
-	if (not Car) return;
-#endif
-#ifndef TMU
-	InputInfo.Steer = *Twinkie->ParamGet<float>(Car, "InputSteer");
-	InputInfo.Gas = *Twinkie->ParamGet<float>(Car, "InputGas");
-	InputInfo.Brake = *Twinkie->ParamGet<float>(Car, "InputBrake");
-#else
-	InputInfo.Steer = ReadAddr(float, (uintptr_t)Car + 0x58);
-	InputInfo.Gas = ReadAddr(float, (uintptr_t)Car + 0x50);
-	InputInfo.Brake = ReadAddr(float, (uintptr_t)Car + 0x54);
-#endif
-#elif defined(TMCN)
+	if (IsGame(EGame::TrackmaniaUnited))
+	{
+		InputInfo.Steer = ReadAddr(float, (uintptr_t)Car + 0x58);
+		InputInfo.Gas = ReadAddr(float, (uintptr_t)Car + 0x50);
+		InputInfo.Brake = ReadAddr(float, (uintptr_t)Car + 0x54);
+	}
+	else
+	{
+		InputInfo.Steer = *Twinkie->ParamGet<float>(Car, "InputSteer");
+		InputInfo.Gas = *Twinkie->ParamGet<float>(Car, "InputGas");
+		InputInfo.Brake = *Twinkie->ParamGet<float>(Car, "InputBrake");
+	}
+#elif defined(X64)
 	auto Playground = Twinkie->ParamGet<CMwNod*>(Twinkie->GetApp(), "CurrentPlayground");
 
 	if (not Playground)
@@ -156,7 +165,8 @@ void InputDisplayModule::Render()
 	InputInfo.Brake = ReadAddr(float, ((uintptr_t)Vehicle) + 0x9C);
 #endif
 
-	int DashboardWindowFlags = ImGuiWindowFlags_NoTitleBar;
+	// No title bar, so no X either: it's closed by turning the module off
+	int DashboardWindowFlags = ImGuiWindowFlags_NoTitleBar | TwinkUiState::DefaultWindowFlags();
 
 	if (StyleName == "TMViz" and ForceTMVizDimensions)
 	{
@@ -299,7 +309,7 @@ void InputDisplayModule::Render()
 		UIDrawList->AddTriangleFilled(CornerLeft, MidTopLeft2, MidBottomLeft2, ColorConvertFloat4ToU32(ColorSteerI));
 		UIDrawList->AddTriangleFilled(MidTopRight2, CornerRight, MidBottomRight2, ColorConvertFloat4ToU32(ColorSteerI));
 
-#ifdef TMCN
+#ifdef X64
 #pragma warning(push)
 #pragma warning(disable : 4267)
 #endif
@@ -308,7 +318,7 @@ void InputDisplayModule::Render()
 
 		std::vector<ImVec2> PointsBrake = { CornerBottom, MidBottomLeft1, MidBottomLeft, MidBottomRight, MidBottomRight1 };
 		UIDrawList->AddConvexPolyFilled(PointsBrake.data(), PointsBrake.size(), ColorConvertFloat4ToU32(InputInfo.Brake ? ColorBrake : ColorBrakeI));
-#ifdef TMCN
+#ifdef X64
 #pragma warning(pop)
 #endif
 

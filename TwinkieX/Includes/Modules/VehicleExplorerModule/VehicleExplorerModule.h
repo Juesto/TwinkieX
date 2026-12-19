@@ -1,5 +1,5 @@
 #pragma once
-#ifdef TMCN 
+#ifdef X64
 #include <Modules/IModule.h>
 
 class VehicleExplorer : public IModule

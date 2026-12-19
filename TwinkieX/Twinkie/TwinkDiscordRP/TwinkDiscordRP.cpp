@@ -41,7 +41,7 @@ void TwinkDiscordRP::Update()
 		auto& ActivityMgr = Nelly->ActivityManager();
 
 		auto Map = TrackmaniaMgr->ParamGet<CMwNod*>(TrackmaniaMgr->GetApp(),
-#ifdef MANIAPLANET
+#ifdef X64
 			"RootMap"
 #else
 			"Challenge"
@@ -61,7 +61,7 @@ void TwinkDiscordRP::Update()
 		Activity.SetState("Playing a map");
 
 		// Because in older games, the editor is always active, even if you're just playing a map in TA.
-#ifdef MANIAPLANET
+#ifdef X64
 		auto Editor = TrackmaniaMgr->ParamGet<CMwNod*>(TrackmaniaMgr->GetApp(), "Editor");
 
 		if (Editor)
@@ -72,7 +72,7 @@ void TwinkDiscordRP::Update()
 
 		// TODO: TM1 uses a different format for strings, see TMTypes.h
 		CFastStringInt* pMapNameStr = TrackmaniaMgr->ParamGet<CFastStringInt>(Map,
-#ifdef MANIAPLANET
+#ifdef X64
 			"MapName"
 #else
 			"ChallengeName"
@@ -87,20 +87,15 @@ void TwinkDiscordRP::Update()
 			return;
 		}
 
-#ifndef TM1
-#ifdef TMCN
-#pragma warning(push)
-#pragma warning(disable : 4267)
+#ifdef X86
+		if (IsGame(EGame::Trackmania1)) Activity.SetDetails(((TM1::CFastStringInt*)pMapNameStr)->CStr);
+		else
 #endif
-		char8_t MapNameUTF8[257] = {};
-		WideCharToMultiByte(CP_UTF8, 0, pMapNameStr->CStr, pMapNameStr->Count, (char*)MapNameUTF8, 256, NULL, NULL);
-#ifdef TMCN
-#pragma warning(pop)
-#endif
-		Activity.SetDetails((char*)MapNameUTF8);
-#else
-		Activity.SetDetails(pMapNameStr->CStr);
-#endif
+		{
+			char8_t MapNameUTF8[257] = {};
+			WideCharToMultiByte(CP_UTF8, 0, pMapNameStr->GetCStr(), (int)pMapNameStr->GetLength(), (char*)MapNameUTF8, 256, NULL, NULL);
+			Activity.SetDetails((char*)MapNameUTF8);
+		}
 		ActivityMgr.UpdateActivity(Activity, []([[maybe_unused]] discord::Result) {});
 
 		Nelly->RunCallbacks();

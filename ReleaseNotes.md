@@ -1,5 +1,42 @@
-# This release is untested on TM1.0! Use at your own risk
+Basic:
+- Improved compatibility with Openplanet (see https://twinkietweaks.github.io/TwinkieX/)
+- Removed support for raw .as files
+- Added .op, folder support
+- Added more types for nod explorer
+- Added stable approach for hooking
+- Fixed several instability issues
 
-- Added very basic support for Angelscript modules (WIP)
-- Added logging
-- Fixed some instability issues
+Detail:
+- Every 32-bit game now uses the same DLL (TwinkieX86.dll), and TMCN uses TwinkieX64.dll. The game is detected when it starts
+- Added coroutines (startnew, yield, sleep) and run contexts (Meta::StartWithRunContext, awaitable.WithRunContext)
+- Added the callbacks other than Main and Render, like Update, RenderInterface, OnKeyPress, SimulationStep and OnLoadCallback
+- Added RegisterLoadCallback and UnregisterLoadCallback
+- Added plugin settings ([Setting]), which are saved when the game exits
+- Added throw and getExceptionInfo
+- Added NanoVG and ImPlot, and switched to the docking version of Dear ImGui
+- Added the rest of the UI namespace, including popups, child windows, drags, sliders, text input callbacks, table sorting, notifications, Markdown and NodTree
+- UI, UI::Plot and nvg functions now throw when they're used wrong: outside render callbacks, with invalid arguments, or with End and Pop calls that don't match a Begin or Push
+- C++ modules can show notifications with ShowNotification
+- Added PROC, ACTION and MwId support to the nod explorer and the C++ API
+- Logs are now more detailed, with timestamps, with debug builds being more verbose
+- C++ modules are now .txm files: a zip archive with a ...X86.dll and a ...X64.dll at its root.
+- Removed TwinkTrackmania::GetInputPort from the C++ API
+- Renamed the dictionary methods to match Openplanet (Set, Get, etc.), and added array.Length as a settable property and array.SortNonConst
+- Added the Json namespace (Json::Value, Parse, Write, FromFile, ToFile), and ToJson on arrays and dictionaries
+- Added IO::File, the IO file and folder functions (Copy, Move, Delete, IndexFolder and so on), IO::FromStorageFolder and the Path namespace
+- Added the Regex, Crypto and Display namespaces, and Math::Randomizer
+- Added request and response headers, ResponseCode, Error and Json to Net::HttpRequest, and Net::FormPair with ParseUrlEncodedForm and WriteUrlEncodedForm
+- Added Icons::GetAll
+- Added the Meta version functions, which report the Openplanet version TwinkieX is compatible with, and Meta::UrlProtocol, LoadPlugin, ReloadPlugin, UnloadPlugin, Terminate and ResetOverlayStyle
+- Added OpenBrowserURL, OpenExplorerPath, PrintActiveContextStack and ExploreNod, which opens a nod in a new tab in the nod explorer
+- Added GetCmdBufferCore and GetSystemConfig
+- Added Dev::Get, Dev::Set, Dev::InterceptProc and Dev::ResetInterceptProc, and the CMwStack type for intercepted PROCs
+- Added MwMemberInfo.Name, MwMemberInfo.NameDescriptive and MwClassInfo.UserName to Reflection, and SConstString and SConstStringInt
+- CMwStack.CurrentString and CurrentWString changes are written back to the intercepted PROC's arguments
+- UI::CurrentActionMap returns the game's current input action map
+- MwClassInfo.Members, GetMember, FileExtension and Description can be used on const class infos, like the ones Reflection::TypeOf returns
+- Fixed MwClassInfo.FileExtension returning an empty string when the class has an extension
+- Fixed Net::HttpRequest.StartToFile writing past the end of each downloaded chunk
+- Fixed the game sometimes freezing while starting, when the About window's image was created on TwinkieX's startup thread
+- Fixed a crash when resizing the window, and fullscreen issues (#12)
+- Fixed MwClassInfo.Members in Reflection only filling its first entry

@@ -69,6 +69,23 @@ namespace ImGui
 		PopStyleColor();
 	}
 
+	FormatGroup& GetFormatGroup()
+	{
+		static FormatGroup Group;
+		return Group;
+	}
+
+	void BeginFormattingGroup()
+	{
+		GetFormatGroup() = {};
+		GetFormatGroup().Active = true;
+	}
+
+	void EndFormattingGroup()
+	{
+		GetFormatGroup() = {};
+	}
+
     void TextTrackmania(const char* Text)
     {
         using namespace TrackmaniaText;

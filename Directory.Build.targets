@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+      <ClCompile>
+        <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      </ClCompile>
+      <Link>
+        <LinkTimeCodeGeneration>UseLinkTimeCodeGeneration</LinkTimeCodeGeneration>
+      </Link>
+  </ItemDefinitionGroup>
+</Project>

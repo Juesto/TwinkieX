@@ -26,10 +26,12 @@ class BeingInfo(Enum):
     Enum = "enum"
     Funcdef = "funcdef"
     Global = "global"
+    Callback = "callback"
 
 class DeclInfo(Enum):
     Full = "full"
     Partial = "partial"
+    Added = "added"
     Deleted = "deleted"
     NoImpl = "noimpl"
     Undefined = "undefined"
@@ -108,18 +110,10 @@ class CompatInfo:
     def __eq__(self, other: object):
         if not isinstance(other, CompatInfo):
             return NotImplemented
-        return self.namespace == other.namespace or \
-            self.impl == other.impl or \
-            self.being == other.being or \
-            self.of == other.of
+        return self.file == other.file and self.line == other.line
 
     def __hash__(self) -> int:
-        return hash((
-                self.namespace,
-                self.impl,
-                self.being,
-                self.of
-            ))
+        return hash((self.file, self.line))
 
     def __repr__(self):
         return f'{{"{self.file}", line {self.line}, {self.decl.value}}}'
@@ -147,6 +141,7 @@ parser.add_argument("-n", "--no-fail", help="never exit with code other than 0 e
 parser.add_argument("-p", "--pages", help="prepare documentation for github pages to output directory", action="store_true")
 parser.add_argument("-s", "--style", help="the style.css file", default="style.css")
 parser.add_argument("-r", "--recursive", action="store_true")
+parser.add_argument("-m", "--misses", help="list every miss", action="store_true")
 
 args = parser.parse_args()
 
@@ -156,8 +151,9 @@ has_unmatched_info = False
 matches: dict[DeclInfo, int] = defaultdict(int)
 infos: list[CompatInfo] = []
 infos_by_being: dict[str, list[CompatInfo]] = defaultdict(list)
+missed: list[str] = []
 def do():
-    global has_unmatched_info, matches, infos, infos_by_being
+    global has_unmatched_info, matches, infos, infos_by_being, missed
 
     if not args.github and is_in_github_actions:
         print("skipping post-build event")
@@ -216,50 +212,89 @@ def do():
 
     with open(args.against, "r") as core:
         core_contents = json.load(core)
+        core_contents.setdefault("callbacks", [])
         matches_being = 0
         for i, c in enumerate(core_contents["classes"]):
             class_name_to_idx[c["name"]] = i
 
-        for being in infos_by_being:
-            is_of_class = being in ["method", "behavior", "prop"]
-            being = being if being != "global" else "prop"
+        class_by_key: dict[tuple[str, str], int] = {}
+        for i, c in enumerate(core_contents["classes"]):
+            class_by_key[(c.get("ns") or "Global", c["name"])] = i
 
-            if not is_of_class:
-                key = pluralize(being)
-                contents = core_contents[key]
+        def class_index(info: CompatInfo):
+            if (info.namespace, info.of) in class_by_key:
+                return class_by_key[(info.namespace, info.of)]
+            return class_name_to_idx.get(info.of)
 
-                for thing in contents:
-                    for info in infos_by_being[being]:
-                        if thing["decl" if being not in ["enum", "prop"] else "name"] in info.wanted:
-                            matches[info.decl] += 1
-                            matches_being += 1
+        def member_decl(being: str, thing: dict):
+            if being == "behavior":
+                return thing["func"]["decl"]
+            if being == "prop":
+                return thing["typedecl"] + " " + thing["name"]
+            return thing["decl"]
 
-                            info.matched = True
-            else:
-                for info in infos_by_being[being]:
-                    if info.of == "" and is_of_class:
-                        raise SyntaxError(f"{info}: {info.being} of what?")
-                    
-                    contents = core_contents["classes"][class_name_to_idx[info.of]][pluralize(being)]
-                    for thing in contents:
-                        against = thing["decl"] if being not in ["prop", "behavior"] else ((thing["typedecl"] + " " + thing["name"]) if being != "behavior" else thing["func"]["decl"])
-                        if against in info.wanted:
-                            matches[info.decl] += 1
-                            matches_being += 1
+        class_beings = ["method", "behavior", "prop"]
+        scope: set = set()
+        matched: set = set()
 
-                            info.matched = True
+        for class_idx, c in enumerate(core_contents["classes"]):
+            for kind in class_beings:
+                for idx in range(len(c.get(pluralize(kind), []))):
+                    scope.add((kind, class_idx, idx))
 
-            misses += len(contents) - matches_being
-            matches_being = 0
+        def count(key, info: CompatInfo):
+            info.matched = True
+            if key not in matched:
+                matched.add(key)
+                matches[info.decl] += 1
+
+        for being_key in infos_by_being:
+            if being_key in class_beings:
+                continue
+            being = being_key if being_key != "global" else "prop"
+            for idx, thing in enumerate(core_contents[pluralize(being)]):
+                scope.add((being_key, idx))
+                name = thing["decl" if being not in ["enum", "prop"] else "name"]
+                for info in infos_by_being[being_key]:
+                    if info.namespace == (thing.get("ns") or "Global") and name in info.wanted:
+                        count((being_key, idx), info)
+
+        for being_key in class_beings:
+            for info in infos_by_being[being_key]:
+                if info.of == "":
+                    raise SyntaxError(f"{info}: {info.being} of what?")
+                class_idx = class_index(info)
+                if class_idx is None:
+                    continue
+                for idx, thing in enumerate(core_contents["classes"][class_idx][pluralize(being_key)]):
+                    if member_decl(being_key, thing) in info.wanted:
+                        count((being_key, class_idx, idx), info)
+
+        misses = len(scope) - len(matched)
+
+        def describe(key):
+            if len(key) == 3:
+                kind, class_idx, idx = key
+                c = core_contents["classes"][class_idx]
+                return f'{kind} of {c.get("ns") or "Global"}::{c["name"]}: {member_decl(kind, c[pluralize(kind)][idx])}'
+            being_key, idx = key
+            being = being_key if being_key != "global" else "prop"
+            thing = core_contents[pluralize(being)][idx]
+            return f'{being_key} in {thing.get("ns") or "Global"}: {thing["decl" if being not in ["enum", "prop"] else "name"]}'
+
+        missed = sorted(describe(key) for key in scope - matched)
+        if args.misses:
+            for line in missed:
+                print(f"miss: {line}")
 
     for being in infos_by_being:
         for info in infos_by_being[being]:
-            if not info.matched:
+            if not info.matched and info.decl != DeclInfo.Added:
                 print(f"unmatched info: {info}")
                 has_unmatched_info = True
 
-    complete = (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) / float(misses) if misses else 0
-    non_partial = (matches[DeclInfo.Full] + matches[DeclInfo.Deleted]) / float(misses) if misses else 0
+    complete = (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if (misses + matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) else 0
+    non_partial = (matches[DeclInfo.Full] + matches[DeclInfo.Deleted]) / float(misses + (matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted])) if (misses + matches[DeclInfo.Full] + matches[DeclInfo.Partial] + matches[DeclInfo.Deleted]) else 0
 
     print(f'{"".join(f"{matches[m]} {m.value} matches, " if matches[m] != 1 else f"{matches[m]} {m.value} match, " for m in matches)}{misses} {"misses" if misses != 1 else "miss"}')
     print(f'{complete:.2%} complete, {non_partial:.2%} non-partial')
@@ -293,7 +328,8 @@ if args.pages:
                 "export": 
                 {
                     "time": str(datetime.datetime.now()),
-                    "matches": {key.value: value for key, value in matches.items()}
+                    "matches": {key.value: value for key, value in matches.items()},
+                    "misses": missed
                 }, 
                 "compats": infos
             }, 

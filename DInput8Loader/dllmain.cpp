@@ -4,7 +4,7 @@
 static HMODULE gRealDInputDll = NULL;
 static FARPROC gRealDInput8CreateFn = NULL;
 
-#ifndef TMCN
+#ifdef X86
 #pragma comment(linker, "/EXPORT:DirectInput8Create=_DirectInput8Create@20")
 #endif
 extern "C" __declspec(dllexport) HRESULT __stdcall DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, const void* riidltf, void** ppvOut, void* punkOuter)
@@ -18,7 +18,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DirectInput8Create(HINSTANCE 
         if (!gRealDInput8CreateFn) return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
     }
 
-    return reinterpret_cast<HRESULT(WINAPI*)(HINSTANCE, DWORD, const void*, void**, void*)>(gRealDInput8CreateFn)(hinst, dwVersion, riidltf, ppvOut, punkOuter);
+    return reinterpret_cast<decltype(&DirectInput8Create)>(gRealDInput8CreateFn)(hinst, dwVersion, riidltf, ppvOut, punkOuter);
 }
 
 DWORD WINAPI DllMainThread(void* Param)

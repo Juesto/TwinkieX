@@ -13,7 +13,7 @@
 
 // The Win32/DX9/DX11 implementations for ImGui
 #include <imgui/imgui_impl_win32.h>
-#ifdef MANIAPLANET
+#ifdef X64
 #include <imgui/imgui_impl_dx11.h>
 #else
 #include <imgui/imgui_impl_dx9.h>
@@ -34,6 +34,8 @@ public:
 	// Self-explanatory
 	std::filesystem::path DocumentsFolderPath;
 
+	MH_STATUS MinHookStatus = MH_UNKNOWN;
+
 	// Behaviors
 
 	// Ctor
@@ -45,6 +47,8 @@ public:
 
 	// Updates all children
 	void Update();
+
+	static void LoadModuleArchive(const std::filesystem::path& ArchivePath);
 };
 
 extern Twinkie gTwinkie;

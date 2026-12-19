@@ -6,90 +6,96 @@
 
 namespace TwinkIoState
 {
-    DInput8GetDeviceStateFn oGetDeviceState = nullptr;
-    DInput8GetDeviceDataFn  oGetDeviceData = nullptr;
+    DInput8GetDeviceStateFn oGetDeviceState[2] = {};
+    DInput8GetDeviceDataFn  oGetDeviceData[2] = {};
 
     std::atomic<bool> BlockKeyboard{ false };
     std::atomic<bool> BlockMouse{ false };
 };
 
-HRESULT WINAPI hkGetDeviceState(IDirectInputDevice8* pDevice, DWORD cbData, LPVOID lpvData);
-HRESULT WINAPI hkGetDeviceData(IDirectInputDevice8* pDevice, DWORD cbObjectSize, LPDIDEVICEOBJECTDATA rgdod, LPDWORD pdwInOut, DWORD dwFlags);
-
 void TwinkIo::Sync()
 {
-    if (ImGui::GetCurrentContext() != nullptr)
+    bool Capturing = ImGui::GetCurrentContext() != nullptr and TwinkUiState::RenderUi;
+    TwinkIoState::BlockKeyboard.store(Capturing and ImGui::GetIO().WantCaptureKeyboard, std::memory_order_relaxed);
+    TwinkIoState::BlockMouse.store(Capturing and ImGui::GetIO().WantCaptureMouse, std::memory_order_relaxed);
+}
+
+static DWORD BlockedDeviceType(IDirectInputDevice8* Device)
+{
+    bool Keyboard = TwinkIoState::BlockKeyboard.load(std::memory_order_relaxed);
+    bool Mouse = TwinkIoState::BlockMouse.load(std::memory_order_relaxed);
+    if (not Keyboard and not Mouse) return 0;
+
+    DIDEVCAPS Caps = {};
+    Caps.dwSize = sizeof(Caps);
+    if (FAILED(Device->GetCapabilities(&Caps))) return 0;
+
+    DWORD Type = GET_DIDEVICE_TYPE(Caps.dwDevType);
+    if (Type == DI8DEVTYPE_KEYBOARD and Keyboard) return Type;
+    if (Type == DI8DEVTYPE_MOUSE and Mouse) return Type;
+    return 0;
+}
+
+static bool KeepsBlockedEntry(DWORD Type, const DIDEVICEOBJECTDATA& Entry)
+{
+    bool Release = (Entry.dwData & 0x80) == 0;
+    if (Type == DI8DEVTYPE_MOUSE) return Entry.dwOfs >= (DWORD)DIMOFS_BUTTON0 and Release;
+    return Release;
+}
+
+template<int Variant>
+static HRESULT WINAPI hkGetDeviceState(IDirectInputDevice8* Device, DWORD Size, LPVOID Data)
+{
+    HRESULT Result = TwinkIoState::oGetDeviceState[Variant](Device, Size, Data);
+    if (SUCCEEDED(Result) and Data and BlockedDeviceType(Device)) ZeroMemory(Data, Size);
+    return Result;
+}
+
+template<int Variant>
+static HRESULT WINAPI hkGetDeviceData(IDirectInputDevice8* Device, DWORD ObjectSize, LPDIDEVICEOBJECTDATA Objects, LPDWORD Count, DWORD Flags)
+{
+    HRESULT Result = TwinkIoState::oGetDeviceData[Variant](Device, ObjectSize, Objects, Count, Flags);
+    if (FAILED(Result) or not Objects or not Count or *Count == 0 or ObjectSize < sizeof(DIDEVICEOBJECTDATA)) return Result;
+
+    DWORD Type = BlockedDeviceType(Device);
+    if (not Type) return Result;
+
+    DWORD Kept = 0;
+    for (DWORD Idx = 0; Idx < *Count; Idx++)
     {
-        ImGuiIO& io = ImGui::GetIO();
-        TwinkIoState::BlockKeyboard.store(io.WantCaptureKeyboard, std::memory_order_relaxed);
-        TwinkIoState::BlockMouse.store(io.WantCaptureMouse, std::memory_order_relaxed);
+        uint8_t* Entry = (uint8_t*)Objects + (size_t)Idx * ObjectSize;
+        if (not KeepsBlockedEntry(Type, *(const DIDEVICEOBJECTDATA*)Entry)) continue;
+        if (Kept != Idx) memmove((uint8_t*)Objects + (size_t)Kept * ObjectSize, Entry, ObjectSize);
+        Kept++;
     }
-    else
+    *Count = Kept;
+    return Result;
+}
+
+template<int Variant>
+static void HookDeviceVtable(REFIID Iid)
+{
+    if (TwinkIoState::oGetDeviceState[Variant]) return;
+
+    IDirectInput8W* Input = nullptr;
+    if (FAILED(DirectInput8Create(GetModuleHandle(NULL), DIRECTINPUT_VERSION, Iid, (void**)&Input, NULL))) return;
+
+    IDirectInputDevice8W* Device = nullptr;
+    if (SUCCEEDED(Input->CreateDevice(GUID_SysKeyboard, &Device, NULL)))
     {
-        TwinkIoState::BlockKeyboard.store(false, std::memory_order_relaxed);
-        TwinkIoState::BlockMouse.store(false, std::memory_order_relaxed);
+        Unprotect(VirtualPtr(9, (uintptr_t)Device), sizeof(uintptr_t));
+        Unprotect(VirtualPtr(10, (uintptr_t)Device), sizeof(uintptr_t));
+
+        TwinkIoState::oGetDeviceState[Variant] = (DInput8GetDeviceStateFn)VirtualWrite(9, (uintptr_t)Device, (uintptr_t)&hkGetDeviceState<Variant>);
+        TwinkIoState::oGetDeviceData[Variant] = (DInput8GetDeviceDataFn)VirtualWrite(10, (uintptr_t)Device, (uintptr_t)&hkGetDeviceData<Variant>);
+
+        Device->Release();
     }
+    Input->Release();
 }
 
 void TwinkIo::Update()
 {
-    IDirectInput8* pDInput8 = nullptr;
-    HRESULT hr = DirectInput8Create(
-        GetModuleHandle(NULL),
-        DIRECTINPUT_VERSION,
-        IID_IDirectInput8A,
-        (void**)&pDInput8,
-        NULL
-    );
-
-    if (FAILED(hr)) return;
-
-    IDirectInputDevice8* pDummyDevice = nullptr;
-    hr = pDInput8->CreateDevice(GUID_SysKeyboard, &pDummyDevice, NULL);
-    if (FAILED(hr))
-    {
-        pDInput8->Release();
-        return;
-    }
-
-    Unprotect(VirtualPtr(9, (uintptr_t)pDummyDevice), sizeof(uintptr_t));
-    Unprotect(VirtualPtr(10, (uintptr_t)pDummyDevice), sizeof(uintptr_t));
-
-    TwinkIoState::oGetDeviceState = (DInput8GetDeviceStateFn)VirtualWrite(9, (uintptr_t)pDummyDevice, (uintptr_t)&hkGetDeviceState);
-    TwinkIoState::oGetDeviceData = (DInput8GetDeviceDataFn)VirtualWrite(10, (uintptr_t)pDummyDevice, (uintptr_t)&hkGetDeviceData);
-
-    pDummyDevice->Release();
-    pDInput8->Release();
-}
-
-HRESULT WINAPI hkGetDeviceState(IDirectInputDevice8* pDevice, DWORD cbData, LPVOID lpvData)
-{
-    HRESULT hr = TwinkIoState::oGetDeviceState(pDevice, cbData, lpvData);
-
-    if (SUCCEEDED(hr) && TwinkUiState::RenderUi)
-    {
-        if (ImGui::GetIO().WantCaptureKeyboard or ImGui::GetIO().WantCaptureMouse)
-        {
-            ZeroMemory(lpvData, cbData);
-        }
-    }
-    return hr;
-}
-
-HRESULT WINAPI hkGetDeviceData(IDirectInputDevice8* pDevice, DWORD cbObjectSize, LPDIDEVICEOBJECTDATA rgdod, LPDWORD pdwInOut, DWORD dwFlags)
-{
-    HRESULT hr = TwinkIoState::oGetDeviceData(pDevice, cbObjectSize, rgdod, pdwInOut, dwFlags);
-
-    if (SUCCEEDED(hr) && pdwInOut && *pdwInOut > 0)
-    {
-        if (TwinkIoState::BlockKeyboard.load(std::memory_order_relaxed) or TwinkIoState::BlockMouse.load(std::memory_order_relaxed))
-        {
-            if ((dwFlags & DIGDD_PEEK) == 0)
-            {
-                *pdwInOut = 0;
-            }
-        }
-    }
-
-    return hr;
+    HookDeviceVtable<0>(IID_IDirectInput8A);
+    HookDeviceVtable<1>(IID_IDirectInput8W);
 }

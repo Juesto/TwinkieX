@@ -44,13 +44,18 @@ bool MakeRawHttpRequest(
     HttpDownUpInfo& DownUpInfo,
     const std::u8string& ContentType = u8"",
     const std::u8string& SaveToFilePath = u8"",
-    bool Redirect = true
+    bool Redirect = true,
+    int* StatusOut = nullptr
 );
+
+class HttpRequestAwaitable;
+class CScriptDictionary;
 
 // A non-blocking HTTP/HTTPS request. For a blocking method, use MakeRawHttpRequest.
 class HttpRequest
 {
     bool Done = true;
+    bool Started = false;
     HttpDownUpInfo DownUpInfo;
     std::u8string SaveToFilePath;
     HANDLE RunningThread = NULL;
@@ -62,6 +67,7 @@ class HttpRequest
     friend struct Gecko::Exports::GeckoAutoExport;
     friend void Gecko::Exports::Net::Registrar(asIScriptEngine*);
     friend DWORD WINAPI HttpThread(LPVOID lpParameter);
+    friend class HttpRequestAwaitable;
 public:
     std::u8string Url;
     // Don't change unless you know what you're doing!
@@ -74,6 +80,8 @@ public:
     std::u8string LastErr;
     std::u8string ContentType;
     bool Redirect = true;
+    int StatusCode = 0;
+    CScriptDictionary* Headers = nullptr;
 
     HttpRequest(std::u8string Url) : Url(Url) {}
     HttpRequest() {}
@@ -83,6 +91,7 @@ public:
     bool Start(const std::u8string& pUrl = u8"");
     bool StartToFile(const std::u8string& path);
     bool Finished();
+    bool HasStarted() const;
 
     size_t ProgressDownload();
     size_t ProgressDownloadTotal();

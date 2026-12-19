@@ -26,4 +26,17 @@ namespace ImGui
 	};
 
 	void TextTrackmania(const char* Text);
+
+	struct FormatGroup
+	{
+		bool Active = false;
+		bool Started = false;
+		uint32_t DefaultColor = 0;
+		FormatState State = {};
+		std::vector<FormatState> StateStack;
+	};
+
+	FormatGroup& GetFormatGroup();
+	void BeginFormattingGroup();
+	void EndFormattingGroup();
 }

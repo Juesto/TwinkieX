@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Twinkie/TwinkLogs/TwinkLogs.h"
+#include <Twinkie/TwinkUi/TwinkUi.h>
 
 TwinkLogs::TwinkLogs() 
 {
@@ -10,6 +11,8 @@ TwinkLogs::TwinkLogs()
 
 TwinkLogs::~TwinkLogs()
 {
+	std::lock_guard Lock(ILoggert::Mutex());
+	ILoggert::FileSink = nullptr;
 	LogFile.flush();
 	LogFile.close();
 }
@@ -32,6 +35,7 @@ void TwinkLogs::Clear()
 
 void TwinkLogs::PullFromLoggerts()
 {
+	std::lock_guard Lock(ILoggert::Mutex());
 	for (auto& Loggert : Loggerts)
 	{
 		Loggert->LoggertStreamForPreview.seekg(0);
@@ -54,17 +58,24 @@ void TwinkLogs::Render()
 
 	PullFromLoggerts();
 
-	Begin("Logs##Twinkie", nullptr, ImGuiWindowFlags_MenuBar);
+	if (not Visible) return;
 
-	BeginMenuBar();
-
-	if (MenuItem("Clear"))
+	if (not Begin("Logs##Twinkie", &Visible, ImGuiWindowFlags_MenuBar | TwinkUiState::DefaultWindowFlags()))
 	{
-		LogPreview.str("");
-		LogPreview.clear();
+		End();
+		return;
 	}
 
-	EndMenuBar();
+	if (BeginMenuBar())
+	{
+		if (MenuItem("Clear"))
+		{
+			LogPreview.str("");
+			LogPreview.clear();
+		}
+
+		EndMenuBar();
+	}
 
 	auto LastPos = LogPreview.tellg();
 	LogPreview.seekg(0);
@@ -85,11 +96,11 @@ void TwinkLogs::Render()
 
 void TwinkLogs::UpdateLogFileLoc(std::filesystem::path& DocumentsFolderLoc)
 {
-	auto LogFileLoc = DocumentsFolderLoc / "TwinkieX\\Twinkie" TWINKIEX_GAME ".log";
+	auto LogFileLoc = DocumentsFolderLoc / std::format("TwinkieX\\Twinkie{}.log", GetGameName());
 
 	if (std::filesystem::exists(LogFileLoc))
 	{
-		std::filesystem::rename(LogFileLoc, DocumentsFolderLoc / "TwinkieX\\Twinkie" TWINKIEX_GAME "-Old.log");
+		std::filesystem::rename(LogFileLoc, DocumentsFolderLoc / std::format("TwinkieX\\Twinkie{}-Old.log", GetGameName()));
 	}
 	else
 	{
@@ -97,4 +108,14 @@ void TwinkLogs::UpdateLogFileLoc(std::filesystem::path& DocumentsFolderLoc)
 	}
 
 	LogFile.open(LogFileLoc, std::ios::out);
+
+	std::lock_guard Lock(ILoggert::Mutex());
+	for (auto& Loggert : Loggerts)
+	{
+		LogFile << Loggert->LoggertStreamForFile.str();
+		Loggert->LoggertStreamForFile.str("");
+		Loggert->LoggertStreamForFile.clear();
+	}
+	LogFile.flush();
+	ILoggert::FileSink = &LogFile;
 }

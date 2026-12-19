@@ -11,6 +11,7 @@ on:
       - 'GenerateVersion.ps1'
       - '.gitignore'
       - 'Directory.Build.props'
+      - 'Directory.Build.targets'
   pull_request:
     branches: [ "development" ]
     paths:
@@ -21,6 +22,7 @@ on:
       - 'GenerateVersion.ps1'
       - '.gitignore'
       - 'Directory.Build.props'
+      - 'Directory.Build.targets'
   workflow_dispatch:
 
 jobs:
@@ -30,22 +32,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - config: TMCN
+          - config: Release
             platform: x64
             aka: x64
-          - config: ESWC
+          - config: Release
             platform: x86
             aka: Win32
-          - config: TMU
-            platform: x86
-            aka: Win32
-          - config: TMO
-            platform: x86
-            aka: Win32
-          - config: TMSX
-            platform: x86
-            aka: Win32
-          - config: TM1
+          - config: Debug
+            platform: x64
+            aka: x64
+          - config: Debug
             platform: x86
             aka: Win32
   
@@ -61,7 +57,10 @@ jobs:
     - name: Cache intermediate files
       uses: actions/cache@v4
       with:
-        path: Intermediates
+        path:  |
+          Intermediates
+          !Intermediates/**/*.iobj
+          !Intermediates/**/*.ipdb
         key: ${{ runner.os }}-msbuild-${{ matrix.config }}-${{ matrix.platform }}-${{ github.sha }}
         restore-keys: |
           ${{ runner.os }}-msbuild-${{ matrix.config }}-${{ matrix.platform }}-

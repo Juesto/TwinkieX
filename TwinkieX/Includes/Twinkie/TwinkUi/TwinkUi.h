@@ -11,7 +11,7 @@
 
 class TwinkUi;
 
-#ifdef MANIAPLANET
+#ifdef X64
 using DirectXDevice = ID3D11Device;
 using DirectXContext = ID3D11DeviceContext;
 
@@ -28,7 +28,7 @@ using PresentFn = long(__stdcall*)(LPDIRECT3DDEVICE9 pDevice, LPVOID, LPVOID, HW
 using ResetFn = long(__stdcall*)(LPDIRECT3DDEVICE9 pDevice, D3DPRESENT_PARAMETERS* pParams);
 
 static long __stdcall hkPresent(LPDIRECT3DDEVICE9 pDevice, LPVOID A, LPVOID B, HWND C, LPVOID D);
-#ifdef TMU
+#ifdef X86
 static long __stdcall hkReset(LPDIRECT3DDEVICE9 pDevice, D3DPRESENT_PARAMETERS* pParams);
 #endif
 
@@ -41,9 +41,8 @@ namespace TwinkUiState
 	// The original present function definition for the device.
 	extern PresentFn oPresent;
 
-#ifdef TMU
+#ifdef X86
 	// The original reset function definition for the device.
-	// Only for TMU, the rest don't use reset.
 	extern ResetFn oReset;
 #endif
 
@@ -65,10 +64,15 @@ namespace TwinkUiState
 	// The UiMgr
 	extern TwinkUi* UiMgr;
 
+	// The flags every Twinkie and Gecko window starts from, from the Overlay settings
+	int DefaultWindowFlags();
+
+	void RenderNotifications();
+
 	// Whether the process is exiting, in which case teardown must be skipped
 	extern bool ProcessTerminating;
 
-#ifdef MANIAPLANET
+#ifdef X64
 	// The DirectX11 context.
 	extern DirectXContext* Context;
 
@@ -77,7 +81,7 @@ namespace TwinkUiState
 
 	// The original resize buffers function for this DX11 device;
 	extern ResizeBuffersFn oResizeBuffers;
-#elif defined(GAMEBOX)
+#elif defined(X86)
 	// The new window size, when the window is resized.
 	extern unsigned int WindowWidth;
 	// The new window size, when the window is resized.
@@ -123,9 +127,17 @@ public:
 
 	// Settings window
 	bool ShowSettings = false;
+	bool SettingsWereShown = false;
 
 	// True if the current font is set to be destroyed/removed.
 	bool DestroyCurrentFont = false;
+
+	// Overlay settings for UI::GetDefaultWindowFlags()
+	bool EnableWindowCollapsing = false;
+	bool EnableWindowDocking = false;
+	bool EnableWindowDockingWithShift = false;
+
+	int GetDefaultWindowFlags() const;
 
 	TwinkLogs Logger;
 
@@ -142,9 +154,15 @@ public:
 
 	// Updates the internal hooks to be up-to-date
 	void Update(std::filesystem::path DocumentsFolderPath);
+
+	// Adds a font from a file, with the icons merged into it
+	ImFont* AddFont(const char* Path);
+
+	// Merges the icons Gecko's Icons:: strings use (Fonts\ManiaIcons.ttf) into the font added last
+	void MergeIcons();
 };
 
-#ifdef GAMEBOX
+#ifdef X86
 // Initialize dear ImGui
 void InitImGui(DirectXDevice* Device);
 #else
