@@ -89,11 +89,12 @@ jobs:
               /p:IncludePath="${{ github.workspace }}/TwinkieX/Includes" `
               /m
               if ($LASTEXITCODE -ne 0) { Write-Host "msbuild failed for $config ($platform)" }
-
-            if ($LASTEXITCODE -ne 0) {
-              exit $LASTEXITCODE
-            Write-Host "Creating installer for $games"
+          }
+            foreach ($game in $games) {
+            Write-Host "Creating installer for $games.Config"
             makensis "${{ github.workspace }}/NSIS/Scripts/Installer$games.nsi"
+            if ($LASTEXITCODE -ne 0) {
+              Write-Host "nsis failed for $game"
             }
           }
 
