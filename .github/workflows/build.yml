@@ -8,6 +8,7 @@ jobs:
     runs-on: windows-latest
     env:
       OUTPUT_DIR: ${{ github.workspace }}\NSIS\Scripts\Output
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -25,6 +26,7 @@ jobs:
 
       - name: Set up vcpkg
         id: vcpkg
+        shell: pwsh
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" integrate install
           New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\vcpkg_cache" | Out-Null
@@ -35,51 +37,65 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/vcpkg_cache
-          key: vcpkg-${{ runner.os }}-${{ matrix.platform }}-${{ steps.vcpkg.outputs.commit }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.commit }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-${{ matrix.platform }}-
+            vcpkg-${{ runner.os }}-${{ steps.vcpkg.outputs.commit }}-
 
       - name: Restore NuGet packages
-        run:
-          nuget restore TwinkieX.sln
+        run: nuget restore TwinkieX.sln
 
       - name: Cache intermediate files
         uses: actions/cache@v4
         with:
-          path: Intermediates
-          key: ${{ runner.os }}-msbuild-all-${{ github.sha }}
+          path: |
+            Intermediates
+            !Intermediates/**/*.iobj
+            !Intermediates/**/*.ipdb
+          key: ${{ runner.os }}-msbuild-release-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-msbuild-all-
+            ${{ runner.os }}-msbuild-release-
 
-      - name: Build Project
+      - name: Build Project and Create Installers
         shell: pwsh
         run: |
+          $env:CL = "/experimental:deterministic /pathmap:${{ github.workspace }}\=.\"
+
           New-Item -ItemType Directory -Force -Path "$env:OUTPUT_DIR" | Out-Null
 
           $configs = @(
-            @{ Config = "TMCN";  Platform = "x64" },
-            @{ Config = "ESWC";  Platform = "x86" },
-            @{ Config = "TMU";   Platform = "x86" },
-            @{ Config = "TMO";   Platform = "x86" },
-            @{ Config = "TMSX";  Platform = "x86" },
-            @{ Config = "TM1";   Platform = "x86" }
+            @{ Config = "Release"; Platform = "x64" },
+            @{ Config = "Release"; Platform = "x86" }
+          )
+
+          $games = @(
+            @{ Config = "TMCN"; Platform = "x64" },
+            @{ Config = "ESWC"; Platform = "x86" },
+            @{ Config = "TMU";  Platform = "x86" },
+            @{ Config = "TMO";  Platform = "x86" },
+            @{ Config = "TMSX"; Platform = "x86" },
+            @{ Config = "TM1";  Platform = "x86" }
           )
 
           foreach ($c in $configs) {
-            $config   = $c.Config
+            $config = $c.Config
             $platform = $c.Platform
             $msPlatform = if ($platform -eq "x86") { "Win32" } else { $platform }
 
             Write-Host "Building $config ($platform)"
+
             msbuild TwinkieX.sln `
               /p:Configuration=$config `
               /p:Platform=$platform `
+              /p:IncludePath="${{ github.workspace }}/TwinkieX/Includes" `
               /m
               if ($LASTEXITCODE -ne 0) { Write-Host "msbuild failed for $config ($platform)" }
 
-            Write-Host "Creating installer for $config"
-            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$config.nsi"
+            if ($LASTEXITCODE -ne 0) {
+              exit $LASTEXITCODE
+            Write-Host "Creating installer for $games"
+            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$games.nsi"
             }
+          }
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
