@@ -90,11 +90,11 @@ jobs:
               /m
               if ($LASTEXITCODE -ne 0) { Write-Host "msbuild failed for $config ($platform)" }
           }
-            foreach ($game in $games) {
-            Write-Host "Creating installer for $games.Config"
-            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$games.nsi"
+            foreach ($g in $games) {
+            Write-Host "Creating installer for $($g.Config)"
+            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$($g.Config).nsi"
             if ($LASTEXITCODE -ne 0) {
-              Write-Host "nsis failed for $game"
+              Write-Host "nsis failed for $($g.Config) "
             }
           }
 
