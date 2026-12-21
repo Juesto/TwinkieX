@@ -3,9 +3,9 @@
 
 // Includes class definitions for the Twinkie class, used by (Twinkie gTwinkie).freopen_s((FILE**)stdout, "CONOUT$", "wb", stdout);
 #include <Twinkie/Twinkie.h>
-#include <DiscordGameSDK/DiscordStuff.h>
 #include <Gecko/Gecko.h>
 #include <ZipArchive/ZipArchive.h>
+#include <Utils/Folders.h>
 #include <fstream>
 
 // The global Twinkie object, used to manage all other managers.
@@ -23,13 +23,8 @@ Twinkie::Twinkie()
 	freopen_s((FILE**)stdout, "CONOUT$", "w", stdout);
 #endif
 
-	wchar_t* Buffer = nullptr;
-	SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, (wchar_t**)&Buffer);
-
-	if (not Buffer) throw;
-
-	DocumentsFolderPath = Buffer;
-	CoTaskMemFree(Buffer);
+	DocumentsFolderPath = Folders::Documents();
+	if (DocumentsFolderPath.empty()) throw;
 
 
 
@@ -45,7 +40,7 @@ Twinkie::Twinkie()
 		if (ImGui::Button("Pick font file"))
 		{
 			if (this->UiMgr.FilePicker) delete this->UiMgr.FilePicker;
-			this->UiMgr.FilePicker = new TwinkFilePicker(TwinkFilePicker::FilePickerPurpose::PickFont, DocumentsFolderPath / "TwinkieX\\Fonts");
+			this->UiMgr.FilePicker = new TwinkFilePicker(TwinkFilePicker::FilePickerPurpose::PickFont, Folders::Ensure(DocumentsFolderPath / "TwinkieX\\Fonts"));
 		}
 		ImGui::SameLine();
 		if (ImGui::Button("X"))
@@ -58,6 +53,15 @@ Twinkie::Twinkie()
 
 	Veridian::Register("Twinkie", "LogsVisible", "Show logs", Veridian::VSettingType::VBool, &UiMgr.Logger.Visible, true);
 
+	Veridian::Register("Scripting", "PreferredEditor", "Preferred text editor", Veridian::VSettingType::VInt, &PreferredTextEditor, false, { .Render = [this](Veridian::VSetting*)
+	{
+		static const char* const Editors[] = { "System default", "Notepad++", "Sublime Text", "Visual Studio Code", "VSCodium", "Vim", "Neovim", "Helix" };
+		int Current = PreferredTextEditor >= 0 and PreferredTextEditor < (int64_t)std::size(Editors) ? (int)PreferredTextEditor : 0;
+		if (ImGui::Combo("Preferred text editor", &Current, Editors, (int)std::size(Editors))) PreferredTextEditor = Current;
+		return true;
+	}
+	});
+
 	Veridian::Register("Overlay", "EnableWindowCollapsing", "Enable window collapsing", Veridian::VSettingType::VBool, &UiMgr.EnableWindowCollapsing);
 	Veridian::Register("Overlay", "EnableWindowDocking", "Enable window docking", Veridian::VSettingType::VBool, &UiMgr.EnableWindowDocking);
 	Veridian::Register("Overlay", "EnableWindowDockingWithShift", "Enable window docking with shift", Veridian::VSettingType::VBool, &UiMgr.EnableWindowDockingWithShift);
@@ -66,6 +70,8 @@ Twinkie::Twinkie()
 	{
 		Veridian::Register("Modules", Module->ID, Module->Name, Veridian::VSettingType::VBool, &Module->Enabled);
 	}
+
+	TwinkSettings::Register(Options);
 }
 
 Twinkie::~Twinkie()
@@ -153,34 +159,50 @@ void Twinkie::LoadModuleArchive(const std::filesystem::path& ArchivePath)
 	LoggertTwink.print(LogFormat("Module {} has no *{} at its root, skipping it", ArchiveName, (const char*)std::u8string(Suffix).c_str()));
 }
 
+void Twinkie::AddPlugins()
+{
+	std::error_code FolderError;
+	for (bool FromApplicationFolder : { true, false })
+	{
+		const std::filesystem::path& ScriptsFolder = FromApplicationFolder ? Gecko::TheScriptManager->ApplicationScriptsPath : Gecko::TheScriptManager->UserScriptsPath;
+		size_t PluginCount = 0;
+		for (const auto& File : std::filesystem::directory_iterator(ScriptsFolder, FolderError))
+		{
+			// .op archives, and folders of .as files
+			if (not File.is_directory() and File.path().extension() != ".op")
+			{
+				LoggertTwink.verbose(LogFormat("Skipping {}, it isn't a plugin folder or an .op archive", File.path().filename().string()));
+				continue;
+			}
+
+			LoggertTwink.verbose(LogFormat("Adding plugin {}", File.path().string()));
+			Gecko::TheScriptManager->AddFromFile(File.path(), u8"", FromApplicationFolder);
+			PluginCount++;
+		}
+		if (FolderError == std::errc::no_such_file_or_directory and FromApplicationFolder) LoggertTwink.verbose(LogFormat("No plugin folder at {}", ScriptsFolder.string()));
+		else if (FolderError) LoggertTwink.warn(LogFormat("Couldn't read the plugin folder {}: {}", ScriptsFolder.string(), FolderError.message()));
+		else LoggertTwink.print(LogFormat("Found {} plugins in {}", PluginCount, ScriptsFolder.string()));
+	}
+}
+
 void Twinkie::Update()
 {
 	auto Start = std::chrono::steady_clock::now();
 	LoggertTwink.print(u8"Creating the script engine");
 	Gecko::TheScriptManager = new Gecko::ScriptManager();
-	Gecko::TheScriptManager->ImportsPath = DocumentsFolderPath / "TwinkieX\\Imports";
+	Gecko::TheScriptManager->ImportsPath = Folders::Ensure(DocumentsFolderPath / "TwinkieX\\Imports");
+	TwinkSettings::ApplyScriptEngineOptions();
 	LoggertTwink.print(LogFormat("Script engine created in {} ms", LogMsSince(Start)));
 
-	auto ScriptsFolder = DocumentsFolderPath / "TwinkieX\\Scripts";
+	wchar_t ExePath[MAX_PATH] = {};
+	GetModuleFileNameW(nullptr, ExePath, MAX_PATH);
+	Gecko::TheScriptManager->ApplicationScriptsPath = std::filesystem::path(ExePath).parent_path() / "TwinkieX\\Scripts";
+	Gecko::TheScriptManager->UserScriptsPath = Folders::Ensure(DocumentsFolderPath / "TwinkieX\\Scripts");
+
+	AddPlugins();
+
 	std::error_code FolderError;
-	size_t PluginCount = 0;
-	for (const auto& File : std::filesystem::directory_iterator(ScriptsFolder, FolderError))
-	{
-		// .op archives, and folders of .as files
-		if (not File.is_directory() and File.path().extension() != ".op")
-		{
-			LoggertTwink.verbose(LogFormat("Skipping {}, it isn't a plugin folder or an .op archive", File.path().filename().string()));
-			continue;
-		}
-
-		LoggertTwink.verbose(LogFormat("Adding plugin {}", File.path().string()));
-		Gecko::TheScriptManager->AddFromFile(File.path(), u8"");
-		PluginCount++;
-	}
-	if (FolderError) LoggertTwink.warn(LogFormat("Couldn't read the plugin folder {}: {}", ScriptsFolder.string(), FolderError.message()));
-	LoggertTwink.print(LogFormat("Found {} plugins in {}", PluginCount, ScriptsFolder.string()));
-
-	auto ModulesFolder = DocumentsFolderPath / "TwinkieX\\Modules";
+	auto ModulesFolder = Folders::Ensure(DocumentsFolderPath / "TwinkieX\\Modules");
 	for (const auto& File : std::filesystem::directory_iterator(ModulesFolder, FolderError))
 	{
 		if (File.path().extension() != ".txm")
@@ -191,8 +213,7 @@ void Twinkie::Update()
 
 		LoadModuleArchive(File.path());
 	}
-	if (FolderError == std::errc::no_such_file_or_directory) LoggertTwink.verbose(LogFormat("No modules folder at {}", ModulesFolder.string()));
-	else if (FolderError) LoggertTwink.warn(LogFormat("Couldn't read the modules folder {}: {}", ModulesFolder.string(), FolderError.message()));
+	if (FolderError) LoggertTwink.warn(LogFormat("Couldn't read the modules folder {}: {}", ModulesFolder.string(), FolderError.message()));
 
 	Gecko::TheScriptManager->BuildAll();
 

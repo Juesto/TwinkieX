@@ -1,11 +1,12 @@
 #pragma once
 #include <Gecko/ScriptManager.h>
+#include <Gecko/LiveCount.h>
 
 namespace Gecko::Exports::Json
 {
 	enum class Type : int { Unknown = 0, String = 1, Number = 2, Object = 3, Array = 4, Boolean = 5, Null = 6 };
 
-	class Value
+	class Value : public LiveCount<Value>
 	{
 		mutable int RefCount = 1;
 

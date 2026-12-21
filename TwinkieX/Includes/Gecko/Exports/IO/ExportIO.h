@@ -4,4 +4,5 @@
 namespace Gecko::Exports::IO
 {
 	void Registrar(asIScriptEngine* Engine);
+	int64_t LiveFileSourceCount();
 }

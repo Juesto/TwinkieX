@@ -2,6 +2,7 @@
 #include "ExportText.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Math/Math.h>
+#include <ModuleApi/Text.h>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -187,8 +188,7 @@ namespace Gecko::Exports::Text
 	/*
 	!CompatMeta
 	for     Text
-	with    bool TryParseUInt(const string&in str, int&out, int base = 10)
-	as      bool TryParseUInt(const string&in str, uint&out, int base = 10)
+	with    bool TryParseUInt(const string&in str, uint&out, int base = 10)
 	being   function
 	declare full
 	since   v1.0.0
@@ -199,8 +199,7 @@ namespace Gecko::Exports::Text
 	/*
 	!CompatMeta
 	for     Text
-	with    bool TryParseUInt64(const string&in str, int64&out, int base = 10)
-	as      bool TryParseUInt64(const string&in str, uint64&out, int base = 10)
+	with    bool TryParseUInt64(const string&in str, uint64&out, int base = 10)
 	being   function
 	declare full
 	since   v1.0.0
@@ -278,8 +277,7 @@ namespace Gecko::Exports::Text
 	/*
 	!CompatMeta
 	for     Text
-	with    vec4 ParseHexColor(string str)
-	as      vec4 ParseHexColor(const string&in str)
+	with    vec4 ParseHexColor(const string&in str)
 	being   function
 	declare full
 	since   v1.0.0
@@ -296,8 +294,7 @@ namespace Gecko::Exports::Text
 	/*
 	!CompatMeta
 	for     Text
-	with    bool TryParseHexColor(string str, vec4&out)
-	as      bool TryParseHexColor(const string&in str, vec4&out)
+	with    bool TryParseHexColor(const string&in str, vec4&out)
 	being   function
 	declare full
 	since   v1.0.0
@@ -357,7 +354,7 @@ namespace Gecko::Exports::Text
 			{
 				size_t Start = j;
 				while (j < Fmt.size() and std::isdigit((unsigned char)Fmt[j])) Spec += Fmt[j++];
-				return j - Start <= 3;
+				return j - Start <= 6;
 			};
 
 			while (j < Fmt.size() and std::strchr("-+ #0", Fmt[j]) and Fmt[j] != '\0') Spec += Fmt[j++];
@@ -857,15 +854,21 @@ namespace Gecko::Exports::Text
 	since   v1.0.0
 	!CompatMeta
 	*/
-	static std::string Join(const CScriptArray& Arr, const std::string& Delimiter)
+	template<typename F>
+	static std::string JoinParts(size_t Count, const std::string& Delimiter, F&& Part)
 	{
 		std::string Out;
-		for (asUINT i = 0; i < Arr.GetSize(); i++)
+		for (size_t i = 0; i < Count; i++)
 		{
 			if (i) Out += Delimiter;
-			Out += *(const std::string*)Arr.At(i);
+			Out += Part(i);
 		}
 		return Out;
+	}
+
+	static std::string Join(const CScriptArray& Arr, const std::string& Delimiter)
+	{
+		return JoinParts(Arr.GetSize(), Delimiter, [&](size_t i) -> const std::string& { return *(const std::string*)Arr.At((asUINT)i); });
 	}
 	TEXT_FN(Join, "string Join(const string[]&in arr, const string&in delimiter)");
 
@@ -901,4 +904,75 @@ namespace Gecko::Exports::Text
 	{
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::Text
+{
+	namespace GT = Gecko::Exports::Text;
+	namespace GM = Gecko::Exports::Math;
+
+	static vec4 ToArray(const GM::vec4& Color)
+	{
+		return { { Color.x, Color.y, Color.z, Color.w } };
+	}
+
+	static GM::vec3 FromArray(const vec3& Rgb)
+	{
+		return { Rgb[0], Rgb[1], Rgb[2] };
+	}
+
+	int32_t ParseInt(const std::string& Str, int32_t Base) { return GT::stot<int32_t>(Str, Base); }
+	int64_t ParseInt64(const std::string& Str, int32_t Base) { return GT::stot<int64_t>(Str, Base); }
+	uint32_t ParseUInt(const std::string& Str, int32_t Base) { return GT::stot<uint32_t>(Str, Base); }
+	uint64_t ParseUInt64(const std::string& Str, int32_t Base) { return GT::stot<uint64_t>(Str, Base); }
+	float ParseFloat(const std::string& Str) { return static_cast<float (*)(const std::string&)>(GT::stot<float>)(Str); }
+	double ParseDouble(const std::string& Str) { return static_cast<double (*)(const std::string&)>(GT::stot<double>)(Str); }
+
+	bool TryParseInt(const std::string& Str, int32_t& Out, int32_t Base) { return GT::stottry<int32_t>(Str, Out, Base); }
+	bool TryParseInt64(const std::string& Str, int64_t& Out, int32_t Base) { return GT::stottry<int64_t>(Str, Out, Base); }
+	bool TryParseUInt(const std::string& Str, uint32_t& Out, int32_t Base) { return GT::stottry<uint32_t>(Str, Out, Base); }
+	bool TryParseUInt64(const std::string& Str, uint64_t& Out, int32_t Base) { return GT::stottry<uint64_t>(Str, Out, Base); }
+	bool TryParseFloat(const std::string& Str, float& Out) { return static_cast<bool (*)(const std::string&, float&)>(GT::stottry<float>)(Str, Out); }
+	bool TryParseDouble(const std::string& Str, double& Out) { return static_cast<bool (*)(const std::string&, double&)>(GT::stottry<double>)(Str, Out); }
+
+	vec4 ParseHexColor(const std::string& Str) { return ToArray(GT::ParseHexColor(Str)); }
+
+	bool TryParseHexColor(const std::string& Str, vec4& Out)
+	{
+		GM::vec4 Color{};
+		bool Parsed = GT::TryParseHexColor(Str, Color);
+		Out = ToArray(Color);
+		return Parsed;
+	}
+
+	std::string Format(const std::string& Fmt, int8_t Number) { return GT::Format<int8_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, int16_t Number) { return GT::Format<int16_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, int32_t Number) { return GT::Format<int32_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, int64_t Number) { return GT::Format<int64_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, uint8_t Number) { return GT::Format<uint8_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, uint16_t Number) { return GT::Format<uint16_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, uint32_t Number) { return GT::Format<uint32_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, uint64_t Number) { return GT::Format<uint64_t>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, float Number) { return GT::Format<float>(Fmt, Number); }
+	std::string Format(const std::string& Fmt, double Number) { return GT::Format<double>(Fmt, Number); }
+	std::string FormatPointer(uint64_t Ptr) { return GT::FormatPointer(Ptr); }
+	std::string FormatGameColor(const vec3& Rgb) { return GT::FormatGameColor(FromArray(Rgb)); }
+	std::string FormatOpenplanetColor(const vec3& Rgb) { return GT::FormatOpenplanetColor(FromArray(Rgb)); }
+
+	std::string StripFormatCodes(const std::string& Str) { return GT::StripFormatCodes(Str); }
+	std::string StripNonColorFormatCodes(const std::string& Str) { return GT::StripNonColorFormatCodes(Str); }
+	std::string OpenplanetFormatCodes(const std::string& Str) { return GT::OpenplanetFormatCodes(Str); }
+	std::string StripOpenplanetFormatCodes(const std::string& Str) { return GT::StripOpenplanetFormatCodes(Str); }
+
+	std::string EncodeHex(const std::string& Str, bool Upper) { return GT::EncodeHex(Str, Upper); }
+	std::string DecodeHex(const std::string& Str) { return GT::DecodeHex(Str); }
+	std::string EncodeBase64(const std::string& Str, bool Url) { return GT::EncodeBase64(Str, Url); }
+	std::string DecodeBase64(const std::string& Str, bool Url) { return GT::DecodeBase64(Str, Url); }
+
+	std::string Join(const std::vector<std::string>& Parts, const std::string& Delimiter)
+	{
+		return GT::JoinParts(Parts.size(), Delimiter, [&](size_t Idx) -> const std::string& { return Parts[Idx]; });
+	}
+
+	std::string Repeat(const std::string& Str, int32_t Count) { return GT::Repeat(Str, Count); }
 }

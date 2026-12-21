@@ -26,7 +26,7 @@ A work-in-progress cross-game fork of Twinkie for TM1.0, TMS, TMSX, TMO, TMNESWC
 - **Window resize patch** for older Trackmania games.
 - A **nod explorer** for viewing game classes
 - Support for **Trackmania coloring syntax in ImGui**
-- **Discord Rich Presence** integration
+- **Discord Rich Presence** for plugins, through the `Discord` script API
 - On-the-fly **module import** for C++ modules
 - Basic **Angelscript scripting** support for modules
 
@@ -42,7 +42,6 @@ You are welcome to contribute to this project.
 ## Screenshots
 ![](Media/Screenshots/TMCN.png)
 ![](Media/Screenshots/TMSX.png)
-![](Media/Screenshots/Discord.png)
 
 ## Support
 There aren't any financial ways you can support TwinkieTweaks with, but we will be happy with a star!

@@ -25,7 +25,7 @@ namespace ImGui
 		void Render();
 	};
 
-	void TextTrackmania(const char* Text);
+	void TextTrackmania(const char* Text, TrackmaniaText::TextSyntax Syntax = TrackmaniaText::TextSyntax::Overlay);
 
 	struct FormatGroup
 	{

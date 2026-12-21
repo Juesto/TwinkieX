@@ -15,6 +15,12 @@
 namespace TrackmaniaText
 {
 	extern std::string ValidTrackmaniaTextFormatSpecifierChars;
+
+	enum class TextSyntax
+	{
+		Overlay,
+		Game
+	};
 	
 	constexpr char CharToLower(char);
 
@@ -70,6 +76,7 @@ namespace TrackmaniaText
 		std::vector<FormatSpecifier>::iterator end();
 	};
 
-	FormatSpecifierSearchResult FindAllFormatSpecifiers(std::string Str);
+	size_t FormatCodeLength(const char* Code, const char* End, TextSyntax Syntax);
+	FormatSpecifierSearchResult FindAllFormatSpecifiers(std::string Str, TextSyntax Syntax = TextSyntax::Overlay);
 }
 

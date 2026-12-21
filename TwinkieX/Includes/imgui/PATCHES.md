@@ -1,8 +1,8 @@
-TMText changes in ImGui (v1.92.4-docking):
+TMText changes in ImGui (v1.93.1-docking):
 - TwinkieX/Includes/imgui/imgui.h: ImDrawList::AddText takes ignore_tm_formatting
 - TwinkieX/Includes/imgui/imgui_internal.h: ImFontCalcTextSizeEx takes ignore_tm_formatting
-- TwinkieX/Includes/imgui/imgui_draw.cpp: line 1710
-- TwinkieX/Includes/imgui/imgui_draw.cpp: line 5547
+- TwinkieX/Includes/imgui/imgui_draw.cpp: ImDrawList::AddText (line 2959)
+- TwinkieX/Includes/imgui/imgui_draw.cpp: ImFontCalcTextSizeEx (line 7307)
 - TwinkieX/Includes/imgui/imgui_widgets.cpp: InputText calls ImFontCalcTextSizeEx with ignore_tm_formatting
 
 Other changes:

@@ -1,6 +1,7 @@
 
 #include "pch.h"
 #include <unordered_map>
+#include <unordered_set>
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include "ExportImgui.h"
 #include "Texture/Texture.h"
@@ -8,6 +9,9 @@
 #include <Gecko/Exports/Global/MemoryBuffer/MemoryBuffer.h>
 #include <Gecko/Exports/Math/Math.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
+#include <Twinkie/Twinkie.h>
+#include <ModuleApi/UI.h>
+#include <memory>
 
 #define Gecko_Exports_ImGui_GuardNonRender(...) if (!Gecko::TheScriptManager->IsExecutingRenderCallback()) { ::Gecko::Exports::ImGui::UiError("UI functions can only be called from render callbacks"); return __VA_ARGS__; } (void)0
 
@@ -19,22 +23,261 @@ namespace Gecko::Exports::ImGui
 
 	static ImGuiErrorRecoveryState s_StackBase;
 	static ImGuiWindow* s_StackBaseWindow = nullptr;
+	static ImGuiTable* s_StackBaseTable = nullptr;
+	static ImGuiTabBar* s_StackBaseTabBar = nullptr;
+	static ImGuiMultiSelectTempData* s_StackBaseMultiSelect = nullptr;
+	static bool s_StackBaseMenuBarAppending = false;
+
+	struct HostErrorConfig
+	{
+		ImGuiErrorCallback Callback = nullptr;
+		void* CallbackUserData = nullptr;
+		bool Assert = true;
+		bool DebugLog = true;
+		bool Tooltip = true;
+		bool Active = false;
+	};
+	static HostErrorConfig s_HostErrorConfig;
+	static std::unordered_set<std::string> s_ReportedUiErrors;
+
+	struct UiStackItem
+	{
+		UiItem Type = UiItem::None;
+		UiEnd End = nullptr;
+		std::string Section;
+		int Line = 0;
+	};
+	static std::vector<UiStackItem> s_Items;
+	static size_t s_ItemsBase = 0;
+	static bool s_StackBroken = false;
+
+	static std::string ActiveOwner()
+	{
+		Script* Active = TheScriptManager ? TheScriptManager->GetActiveScript() : nullptr;
+		return Active ? std::string((const char*)Active->Id.c_str()) : std::string("Twinkie");
+	}
+
+	static const char* UiItemName(UiItem Type)
+	{
+		static constexpr const char* Names[] = { "??", "Window", "Group", "FormattingGroup", "StyleColor", "StyleVar", "ID", "Font", "FontNull", "MenuBar", "Menu", "Tree", "Tooltip", "Popup", "Combo", "Child", "TabBar", "TabItem", "Table", "ListBox", "TextWrap", "ItemWidth", "Disabled", "Plot", "Plot::Colormap" };
+		size_t Idx = (size_t)Type;
+		return Idx < std::size(Names) ? Names[Idx] : "??";
+	}
+
+	void PushItem(UiItem Type, UiEnd End)
+	{
+		UiStackItem Item{ Type, End, {}, 0 };
+		if (asIScriptContext* Ctx = asGetActiveContext())
+		{
+			const char* Section = nullptr;
+			Item.Line = Ctx->GetLineNumber(0, nullptr, &Section);
+			if (Section) Item.Section = Section;
+		}
+		s_Items.push_back(std::move(Item));
+	}
+
+	bool PopItem(UiItem Type, UiItem Alternative)
+	{
+		if (s_Items.size() <= s_ItemsBase)
+		{
+			s_StackBroken = true;
+			UiError("UI stack was empty, but script tried to pop!");
+			return false;
+		}
+		UiItem Top = s_Items.back().Type;
+		if (Top != Type and Top != Alternative)
+		{
+			s_StackBroken = true;
+			UiError(std::format("Tried popping from UI stack with type {} ({}), but the top item was {} ({})!", UiItemName(Type), (int)Type, UiItemName(Top), (int)Top).c_str());
+			return false;
+		}
+		UiEnd End = s_Items.back().End;
+		s_Items.pop_back();
+		if (End) End();
+		return true;
+	}
+
+	bool PopItems(UiItem Type, int Count, const char* What)
+	{
+		if (Count < 0)
+		{
+			UiError(std::format("{} can't pop a negative amount", What).c_str());
+			return false;
+		}
+		for (int i = 0; i < Count; i++)
+		{
+			if (not PopItem(Type)) return false;
+		}
+		return true;
+	}
+
+	static void ReportUiError(const char* Message)
+	{
+		std::string Owner = ActiveOwner();
+		if (not s_ReportedUiErrors.insert(Owner + "\n" + Message).second) return;
+		LoggertAngelscript.warn(LogFormat("[{}] UI error: {} (the UI stack was unwound)", Owner, Message));
+	}
+
+	static void OnImGuiError(ImGuiContext*, void*, const char* Message)
+	{
+		ReportUiError(Message);
+	}
 
 	void CaptureStackBase()
 	{
+		s_ItemsBase = s_Items.size();
+		s_StackBroken = false;
 		if (not ::ImGui::GetCurrentContext()) return;
+		ImGuiContext& g = *GImGui;
 		::ImGui::ErrorRecoveryStoreState(&s_StackBase);
-		s_StackBaseWindow = GImGui->CurrentWindow;
+		s_StackBaseWindow = g.CurrentWindow;
+		s_StackBaseTable = g.CurrentTable;
+		s_StackBaseTabBar = g.CurrentTabBar;
+		s_StackBaseMultiSelect = g.CurrentMultiSelect;
+		s_StackBaseMenuBarAppending = g.CurrentWindow and g.CurrentWindow->DC.MenuBarAppending;
+
+		if (s_HostErrorConfig.Active) return;
+		s_HostErrorConfig = { g.ErrorCallback, g.ErrorCallbackUserData, g.IO.ConfigErrorRecoveryEnableAssert, g.IO.ConfigErrorRecoveryEnableDebugLog, g.IO.ConfigErrorRecoveryEnableTooltip, true };
+		g.ErrorCallback = OnImGuiError;
+		g.ErrorCallbackUserData = nullptr;
+		g.IO.ConfigErrorRecoveryEnableAssert = false;
+		g.IO.ConfigErrorRecoveryEnableDebugLog = false;
+		g.IO.ConfigErrorRecoveryEnableTooltip = false;
 	}
 
-	const ImGuiErrorRecoveryState& StackBase()
+	static void RecoverWindowStack()
 	{
-		return s_StackBase;
+		ImGuiContext& g = *GImGui;
+		while (g.CurrentWindowStack.Size > s_StackBase.SizeOfWindowStack)
+		{
+			ImGuiWindow* Window = g.CurrentWindow;
+			if ((Window->Flags & ImGuiWindowFlags_ChildWindow) and g.CurrentTable and g.CurrentTable->InnerWindow == Window)
+			{
+				ReportUiError("Missing EndTable()");
+				EndTable();
+			}
+			else if (Window->Flags & ImGuiWindowFlags_ChildWindow)
+			{
+				ReportUiError("Missing EndChild()");
+				EndChild();
+			}
+			else
+			{
+				if (Window->Flags & ImGuiWindowFlags_Tooltip) ReportUiError("Missing EndTooltip()");
+				else if (Window->Flags & ImGuiWindowFlags_ChildMenu) ReportUiError("Missing EndMenu()");
+				else if (Window->Flags & ImGuiWindowFlags_Popup) ReportUiError("Missing EndPopup() or EndCombo()");
+				else ReportUiError("Missing End()");
+				End();
+			}
+		}
 	}
 
-	bool InStackBaseWindow()
+	static void RecoverBaseWindowState()
 	{
-		return GImGui->CurrentWindow == s_StackBaseWindow;
+		ImGuiContext& g = *GImGui;
+		ImGuiWindow* Window = g.CurrentWindow;
+		while (g.CurrentTable and g.CurrentTable != s_StackBaseTable and g.CurrentTable->InnerWindow == Window)
+		{
+			ReportUiError("Missing EndTable()");
+			EndTable();
+		}
+		while (g.CurrentTabBar and g.CurrentTabBar != s_StackBaseTabBar and g.CurrentTabBar->Window == Window)
+		{
+			ReportUiError("Missing EndTabBar()");
+			EndTabBar();
+		}
+		while (g.CurrentMultiSelect and g.CurrentMultiSelect != s_StackBaseMultiSelect and g.CurrentMultiSelect->Storage->Window == Window)
+		{
+			ReportUiError("Missing EndMultiSelect()");
+			EndMultiSelect();
+		}
+		if (Window->DC.MenuBarAppending and not s_StackBaseMenuBarAppending)
+		{
+			ReportUiError("Missing EndMenuBar()");
+			EndMenuBar();
+		}
+		while (Window->DC.TreeDepth > s_StackBase.SizeOfTreeStack)
+		{
+			ReportUiError("Missing TreePop()");
+			TreePop();
+		}
+		while (g.GroupStack.Size > s_StackBase.SizeOfGroupStack)
+		{
+			ReportUiError("Missing EndGroup()");
+			EndGroup();
+		}
+		while (Window->IDStack.Size > s_StackBase.SizeOfIDStack)
+		{
+			ReportUiError("Missing PopID()");
+			PopID();
+		}
+		while (g.DisabledStackSize > s_StackBase.SizeOfDisabledStack)
+		{
+			ReportUiError("Missing EndDisabled()");
+			if (g.CurrentItemFlags & ImGuiItemFlags_Disabled)
+			{
+				EndDisabled();
+			}
+			else
+			{
+				EndDisabledOverrideReenable();
+				g.CurrentWindowStack.back().DisabledOverrideReenable = false;
+			}
+		}
+		while (g.ColorStack.Size > s_StackBase.SizeOfColorStack)
+		{
+			ReportUiError("Missing PopStyleColor()");
+			PopStyleColor();
+		}
+		while (g.ItemFlagsStack.Size > s_StackBase.SizeOfItemFlagsStack)
+		{
+			ReportUiError("Missing PopItemFlag()");
+			PopItemFlag();
+		}
+		while (g.StyleVarStack.Size > s_StackBase.SizeOfStyleVarStack)
+		{
+			ReportUiError("Missing PopStyleVar()");
+			PopStyleVar();
+		}
+		while (g.FontStack.Size > s_StackBase.SizeOfFontStack)
+		{
+			ReportUiError("Missing PopFont()");
+			PopFont();
+		}
+		while (g.FocusScopeStack.Size > s_StackBase.SizeOfFocusScopeStack)
+		{
+			ReportUiError("Missing PopFocusScope()");
+			PopFocusScope();
+		}
+	}
+
+	bool RecoverStack()
+	{
+		bool Broken = s_StackBroken;
+		s_StackBroken = false;
+		bool HasContext = ::ImGui::GetCurrentContext() != nullptr;
+		while (s_Items.size() > s_ItemsBase)
+		{
+			UiStackItem Item = std::move(s_Items.back());
+			s_Items.pop_back();
+			Broken = true;
+			LoggertAngelscript.warn(LogFormat("[{}] Unrolling dangling script UI stack: {} line {}", ActiveOwner(), Item.Section, Item.Line));
+			if (Item.End and HasContext) Item.End();
+		}
+		if (not HasContext) return Broken;
+		ImGuiContext& g = *GImGui;
+
+		RecoverWindowStack();
+		if (g.CurrentWindowStack.Size == s_StackBase.SizeOfWindowStack and g.CurrentWindow == s_StackBaseWindow) RecoverBaseWindowState();
+
+		if (not s_HostErrorConfig.Active) return Broken;
+		g.ErrorCallback = s_HostErrorConfig.Callback;
+		g.ErrorCallbackUserData = s_HostErrorConfig.CallbackUserData;
+		g.IO.ConfigErrorRecoveryEnableAssert = s_HostErrorConfig.Assert;
+		g.IO.ConfigErrorRecoveryEnableDebugLog = s_HostErrorConfig.DebugLog;
+		g.IO.ConfigErrorRecoveryEnableTooltip = s_HostErrorConfig.Tooltip;
+		s_HostErrorConfig.Active = false;
+		return Broken;
 	}
 
 	void UiError(const char* Message)
@@ -42,25 +285,10 @@ namespace Gecko::Exports::ImGui
 		if (auto Ctx = asGetActiveContext()) Ctx->SetException(Message);
 	}
 
-	bool CanPop(int Size, int Base, int Count, const char* What)
-	{
-		if (Count < 0)
-		{
-			UiError(std::format("{} can't pop a negative amount", What).c_str());
-			return false;
-		}
-		if (Size - Count < Base)
-		{
-			UiError(std::format("{} popped more than was pushed", What).c_str());
-			return false;
-		}
-		return true;
-	}
 #define UI_EXPORT(Decl, Fn) GECKO_EXPORT_FN(s_Exports, "UI", Decl, Fn)
-#define Gecko_Exports_ImGui_MakeEndFn(Fn, Valid) void End##Fn##As() { \
+#define Gecko_Exports_ImGui_MakeEndFn(Fn) void End##Fn##As() { \
 			Gecko_Exports_ImGui_GuardNonRender(); \
-			if (not (Valid)) { UiError("End" #Fn " was called without a matching Begin" #Fn); return; } \
-			End##Fn(); \
+			PopItem(UiItem::Fn); \
 		} UI_EXPORT("void End" #Fn "()", End##Fn##As)
 #define Gecko_Exports_ImGui_MakeTrivialFn(Fn) void Fn##As() { \
 			Gecko_Exports_ImGui_GuardNonRender(); \
@@ -96,6 +324,17 @@ namespace Gecko::Exports::ImGui
 		}
 		UI_EXPORT("Texture@+ LoadTexture(const string&in filename)", LoadTextureAs_File);
 
+		Texture* TextureFromMemory(void* Memory, size_t Size)
+		{
+			Texture* Tex = new Texture();
+			if (!Tex->From(Memory, Size))
+			{
+				delete Tex;
+				return nullptr;
+			}
+			return Tex;
+		}
+
 		/*
 		!CompatMeta
 		for     UI
@@ -115,13 +354,7 @@ namespace Gecko::Exports::ImGui
 			std::u8string Bytes = Buffer.ReadString(Buffer.GetSize());
 			Buffer.Seek(Position);
 
-			Texture* Tex = new Texture();
-			if (!Tex->From(Bytes.data(), Bytes.size()))
-			{
-				delete Tex;
-				return nullptr;
-			}
-			return Tex;
+			return TextureFromMemory(Bytes.data(), Bytes.size());
 		}
 		UI_EXPORT("Texture@+ LoadTexture(MemoryBuffer&in buffer)", LoadTextureAs_Buffer);
 	}
@@ -129,20 +362,34 @@ namespace Gecko::Exports::ImGui
 	// UI::Font
 	namespace
 	{
-		// Glyph ranges from a script: pairs of first and last characters, optionally ending with 0
-		std::vector<ImWchar> RangesFrom(const CScriptArray* Ranges)
+		std::vector<ImWchar> RangesFrom(const std::vector<uint32_t>& Ranges)
 		{
 			std::vector<ImWchar> Out;
-			if (!Ranges) return Out;
-
-			for (asUINT i = 0; i < Ranges->GetSize(); i++)
+			for (uint32_t Char : Ranges)
 			{
-				uint32_t Char = *(const uint32_t*)Ranges->At(i);
 				if (Char == 0) break;
 				Out.push_back((ImWchar)(std::min)(Char, (uint32_t)IM_UNICODE_CODEPOINT_MAX));
 			}
 			if (Out.size() % 2) Out.pop_back();
 			return Out;
+		}
+
+		// Glyph ranges from a script: pairs of first and last characters, optionally ending with 0
+		std::vector<ImWchar> RangesFrom(const CScriptArray* Ranges)
+		{
+			if (!Ranges) return {};
+
+			std::vector<uint32_t> Chars;
+			for (asUINT i = 0; i < Ranges->GetSize(); i++)
+			{
+				Chars.push_back(*(const uint32_t*)Ranges->At(i));
+			}
+			return RangesFrom(Chars);
+		}
+
+		ImWchar ClampGlyph(int Char)
+		{
+			return (ImWchar)(std::max)(1, (std::min)(Char, (int)IM_UNICODE_CODEPOINT_MAX));
 		}
 
 		std::string ToStr(const std::u8string& Str)
@@ -227,8 +474,7 @@ namespace Gecko::Exports::ImGui
 		*/
 		ScriptFont* LoadFontAs_MinMax(std::u8string& Filename, float Size, int MinChars, int MaxChars, bool, bool, bool)
 		{
-			auto Clamp = [](int Char) { return (ImWchar)(std::max)(1, (std::min)(Char, (int)IM_UNICODE_CODEPOINT_MAX)); };
-			return ScriptFont::Load(ToStr(Filename), Size, { Clamp(MinChars), Clamp(MaxChars) });
+			return ScriptFont::Load(ToStr(Filename), Size, { ClampGlyph(MinChars), ClampGlyph(MaxChars) });
 		}
 		UI_EXPORT("Font@+ LoadFont(const string&in filename, float size, int minChars, int maxChars, bool = false, bool = false, bool = false)", LoadFontAs_MinMax);
 
@@ -262,6 +508,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushFont(Font ? Font->Get() : nullptr, Font ? Font->Size : 0.0f);
+			PushItem(Font ? UiItem::Font : UiItem::FontNull, [] { ::ImGui::PopFont(); });
 		}
 		UI_EXPORT("void PushFont(Font@+ font)", PushFontAs);
 
@@ -279,6 +526,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushFont(Font ? Font->Get() : nullptr, Size);
+			PushItem(Font ? UiItem::Font : UiItem::FontNull, [] { ::ImGui::PopFont(); });
 		}
 		UI_EXPORT("void PushFont(Font@+ font, float size)", PushFontAs_Size);
 
@@ -295,7 +543,7 @@ namespace Gecko::Exports::ImGui
 		void PopFontAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->FontStack.Size, StackBase().SizeOfFontStack, 1, "PopFont")) PopFont();
+			PopItem(UiItem::Font, UiItem::FontNull);
 		}
 		UI_EXPORT("void PopFont()", PopFontAs);
 
@@ -313,6 +561,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushFont(nullptr, Size);
+			PushItem(UiItem::Font, [] { ::ImGui::PopFont(); });
 		}
 		UI_EXPORT("void PushFontSize(float size)", PushFontSizeAs);
 
@@ -329,7 +578,7 @@ namespace Gecko::Exports::ImGui
 		void PopFontSizeAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->FontStack.Size, StackBase().SizeOfFontStack, 1, "PopFontSize")) PopFont();
+			PopItem(UiItem::Font, UiItem::FontNull);
 		}
 		UI_EXPORT("void PopFontSize()", PopFontSizeAs);
 
@@ -411,7 +660,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginAs_NoOpen(std::u8string& title, int flags)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return Begin((const char*)title.c_str(), nullptr, flags);
+			bool Shown = Begin((const char*)title.c_str(), nullptr, flags);
+			PushItem(UiItem::Window, [] { ::ImGui::End(); });
+			return Shown;
 		}
 		UI_EXPORT("bool Begin(const string&in title, int flags = UI::GetDefaultWindowFlags())", BeginAs_NoOpen);
 
@@ -428,7 +679,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginAs_Open(std::u8string& title, bool* open, int flags)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return Begin((const char*)title.c_str(), open, flags);
+			bool Shown = Begin((const char*)title.c_str(), open, flags);
+			PushItem(UiItem::Window, [] { ::ImGui::End(); });
+			return Shown;
 		}
 		UI_EXPORT("bool Begin(const string&in title, bool&out open, int flags = UI::GetDefaultWindowFlags())", BeginAs_Open);
 
@@ -461,23 +714,7 @@ namespace Gecko::Exports::ImGui
 		void EndAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			ImGuiWindow* Window = GImGui->CurrentWindow;
-			if (GImGui->CurrentWindowStack.Size <= StackBase().SizeOfWindowStack)
-			{
-				UiError("End was called without a matching Begin");
-				return;
-			}
-			if ((Window->Flags & ImGuiWindowFlags_ChildWindow) and not (Window->Flags & ImGuiWindowFlags_DockNodeHost) and not Window->DockIsActive)
-			{
-				UiError("End was called on a child window, use EndChild");
-				return;
-			}
-			if (Window->Flags & ImGuiWindowFlags_Popup)
-			{
-				UiError("End was called on a popup, use EndPopup");
-				return;
-			}
-			End();
+			PopItem(UiItem::Window);
 		}
 		UI_EXPORT("void End()", EndAs);
 
@@ -494,7 +731,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginComboAs(std::u8string& label, std::u8string& current, int flags)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return BeginCombo((const char*)label.c_str(), (const char*)current.c_str(), flags);
+			if (not BeginCombo((const char*)label.c_str(), (const char*)current.c_str(), flags)) return false;
+			PushItem(UiItem::Combo, [] { ::ImGui::EndCombo(); });
+			return true;
 		}
 		UI_EXPORT("bool BeginCombo(const string&in label, const string&in current, int flags = UI::ComboFlags::None)", BeginComboAs);
 
@@ -508,7 +747,7 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(Combo, GImGui->BeginComboDepth > 0);
+		Gecko_Exports_ImGui_MakeEndFn(Combo);
 
 		/*
 		!CompatMeta
@@ -524,6 +763,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			BeginDisabled(disabled);
+			PushItem(UiItem::Disabled, [] { ::ImGui::EndDisabled(); });
 		}
 		UI_EXPORT("void BeginDisabled(bool disabled = true)", BeginDisabledAs);
 
@@ -537,24 +777,25 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(Disabled, GImGui->DisabledStackSize > StackBase().SizeOfDisabledStack);
+		Gecko_Exports_ImGui_MakeEndFn(Disabled);
 
 		/*
 		!CompatMeta
 		for     UI
-		with    void BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)
-		as      void BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)
+		with    bool BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)
 		being   function
 		declare full
 		since   v1.0.0
 		!CompatMeta
 		*/
-		void BeginTabBarAs(std::u8string& id, int flags)
+		bool BeginTabBarAs(std::u8string& id, int flags)
 		{
-			Gecko_Exports_ImGui_GuardNonRender();
-			BeginTabBar((const char*)id.c_str(), flags);
+			Gecko_Exports_ImGui_GuardNonRender(false);
+			bool Open = BeginTabBar((const char*)id.c_str(), flags);
+			PushItem(UiItem::TabBar, Open ? UiEnd([] { ::ImGui::EndTabBar(); }) : nullptr);
+			return Open;
 		}
-		UI_EXPORT("void BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)", BeginTabBarAs);
+		UI_EXPORT("bool BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)", BeginTabBarAs);
 
 		/*
 		!CompatMeta
@@ -566,7 +807,7 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(TabBar, GImGui->CurrentTabBar != nullptr);
+		Gecko_Exports_ImGui_MakeEndFn(TabBar);
 
 		/*
 		!CompatMeta
@@ -581,7 +822,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginTabItemAs_NoOpen(std::u8string& label, int flags)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return BeginTabItem((const char*)label.c_str(), nullptr, flags);
+			if (not BeginTabItem((const char*)label.c_str(), nullptr, flags)) return false;
+			PushItem(UiItem::TabItem, [] { ::ImGui::EndTabItem(); });
+			return true;
 		}
 		UI_EXPORT("bool BeginTabItem(const string&in label, int flags = UI::TabItemFlags::None)", BeginTabItemAs_NoOpen);
 
@@ -598,7 +841,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginTabItemAs_Open(std::u8string& label, bool* open, int flags)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return BeginTabItem((const char*)label.c_str(), open, flags);
+			if (not BeginTabItem((const char*)label.c_str(), open, flags)) return false;
+			PushItem(UiItem::TabItem, [] { ::ImGui::EndTabItem(); });
+			return true;
 		}
 		UI_EXPORT("bool BeginTabItem(const string&in label, bool&out open, int flags = UI::TabItemFlags::None)", BeginTabItemAs_Open);
 
@@ -612,7 +857,7 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(TabItem, GImGui->CurrentTabBar != nullptr and GImGui->CurrentTabBar->LastTabItemIdx >= 0);
+		Gecko_Exports_ImGui_MakeEndFn(TabItem);
 
 		/*
 		!CompatMeta
@@ -627,7 +872,9 @@ namespace Gecko::Exports::ImGui
 		bool BeginTableAs(std::u8string& id, int columns, int flags, const Math::vec2& outer_size, float inner_width)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return BeginTable((const char*)id.c_str(), columns, flags, ImVec2(outer_size.x, outer_size.y), inner_width);
+			if (not BeginTable((const char*)id.c_str(), columns, flags, ImVec2(outer_size.x, outer_size.y), inner_width)) return false;
+			PushItem(UiItem::Table, [] { ::ImGui::EndTable(); });
+			return true;
 		}
 		UI_EXPORT("bool BeginTable(const string&in id, int columns, int flags = UI::TableFlags::None, const vec2&in outer_size = vec2(), float inner_width = 0.0f)", BeginTableAs);
 
@@ -641,7 +888,7 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(Table, GImGui->CurrentTable != nullptr);
+		Gecko_Exports_ImGui_MakeEndFn(Table);
 
 		/*
 		!CompatMeta
@@ -653,7 +900,13 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeTrivialFn(BeginTooltip);
+		void BeginTooltipAs()
+		{
+			Gecko_Exports_ImGui_GuardNonRender();
+			bool Open = BeginTooltip();
+			PushItem(UiItem::Tooltip, Open ? UiEnd([] { ::ImGui::EndTooltip(); }) : nullptr);
+		}
+		UI_EXPORT("void BeginTooltip()", BeginTooltipAs);
 
 		/*
 		!CompatMeta
@@ -665,7 +918,14 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeTrivialReturnFn(BeginItemTooltip, bool);
+		bool BeginItemTooltipAs()
+		{
+			Gecko_Exports_ImGui_GuardNonRender(false);
+			if (not BeginItemTooltip()) return false;
+			PushItem(UiItem::Tooltip, [] { ::ImGui::EndTooltip(); });
+			return true;
+		}
+		UI_EXPORT("bool BeginItemTooltip()", BeginItemTooltipAs);
 
 		/*
 		!CompatMeta
@@ -677,7 +937,7 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeEndFn(Tooltip, (GImGui->CurrentWindow->Flags & ImGuiWindowFlags_Tooltip) and GImGui->CurrentWindowStack.Size > StackBase().SizeOfWindowStack);
+		Gecko_Exports_ImGui_MakeEndFn(Tooltip);
 	}
 
 	// General widgets
@@ -949,6 +1209,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushID((const char*)id.c_str());
+			PushItem(UiItem::ID, [] { ::ImGui::PopID(); });
 		}
 		UI_EXPORT("void PushID(const string&in id)", PushIDAs);
 
@@ -965,7 +1226,7 @@ namespace Gecko::Exports::ImGui
 		void PopIDAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->CurrentWindow->IDStack.Size, InStackBaseWindow() ? StackBase().SizeOfIDStack : 1, 1, "PopID")) PopID();
+			PopItem(UiItem::ID);
 		}
 		UI_EXPORT("void PopID()", PopIDAs);
 
@@ -983,6 +1244,7 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushItemWidth(w);
+			PushItem(UiItem::ItemWidth, [] { ::ImGui::PopItemWidth(); });
 		}
 		UI_EXPORT("void PushItemWidth(float item_width)", PushItemWidthAs);
 
@@ -999,7 +1261,7 @@ namespace Gecko::Exports::ImGui
 		void PopItemWidthAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->CurrentWindow->DC.ItemWidthStack.Size, 0, 1, "PopItemWidth")) PopItemWidth();
+			PopItem(UiItem::ItemWidth);
 		}
 		UI_EXPORT("void PopItemWidth()", PopItemWidthAs);
 
@@ -1088,15 +1350,20 @@ namespace Gecko::Exports::ImGui
 		void PushStyleColorAs(int Idx, const vec4& Col)
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (ValidCol(Idx)) PushStyleColor(Idx, ToIm(Col));
-			else ScriptError("Invalid UI::Col");
+			if (not ValidCol(Idx))
+			{
+				ScriptError("Invalid UI::Col");
+				return;
+			}
+			PushStyleColor(Idx, ToIm(Col));
+			PushItem(UiItem::StyleColor, [] { ::ImGui::PopStyleColor(); });
 		}
 		UI_EXPORT("void PushStyleColor(Col idx, const vec4&in col)", PushStyleColorAs);
 
 		void PopStyleColorAs(int Count)
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->ColorStack.Size, StackBase().SizeOfColorStack, Count, "PopStyleColor") and Count > 0) PopStyleColor(Count);
+			PopItems(UiItem::StyleColor, Count, "PopStyleColor");
 		}
 		UI_EXPORT("void PopStyleColor(int count = 1)", PopStyleColorAs);
 
@@ -1115,23 +1382,33 @@ namespace Gecko::Exports::ImGui
 		void PushStyleVarFloatAs(int Var, float Value)
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (StyleVarInfo(Var, 1)) PushStyleVar(Var, Value);
-			else ScriptError("This style variable isn't a float");
+			if (not StyleVarInfo(Var, 1))
+			{
+				ScriptError("This style variable isn't a float");
+				return;
+			}
+			PushStyleVar(Var, Value);
+			PushItem(UiItem::StyleVar, [] { ::ImGui::PopStyleVar(); });
 		}
 		UI_EXPORT("void PushStyleVar(StyleVar var, float value)", PushStyleVarFloatAs);
 
 		void PushStyleVarVec2As(int Var, const vec2& Value)
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (StyleVarInfo(Var, 2)) PushStyleVar(Var, ToIm(Value));
-			else ScriptError("This style variable isn't a vec2");
+			if (not StyleVarInfo(Var, 2))
+			{
+				ScriptError("This style variable isn't a vec2");
+				return;
+			}
+			PushStyleVar(Var, ToIm(Value));
+			PushItem(UiItem::StyleVar, [] { ::ImGui::PopStyleVar(); });
 		}
 		UI_EXPORT("void PushStyleVar(StyleVar var, const vec2&in value)", PushStyleVarVec2As);
 
 		void PopStyleVarAs(int Count)
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GImGui->StyleVarStack.Size, StackBase().SizeOfStyleVarStack, Count, "PopStyleVar") and Count > 0) PopStyleVar(Count);
+			PopItems(UiItem::StyleVar, Count, "PopStyleVar");
 		}
 		UI_EXPORT("void PopStyleVar(int count = 1)", PopStyleVarAs);
 
@@ -1285,15 +1562,20 @@ namespace Gecko::Exports::ImGui
 		}
 		UI_EXPORT("void Dummy(const vec2&in size)", DummyAs);
 
-		void DummyBaselineAs(const vec2& Size, float TextBaselineY)
+		void DummyBaseline(const ImVec2& Size, float TextBaselineY)
 		{
-			Gecko_Exports_ImGui_GuardNonRender();
 			ImGuiWindow* Window = GetCurrentWindow();
 			if (Window->SkipItems) return;
 
-			const ImRect Bb(Window->DC.CursorPos, Window->DC.CursorPos + ToIm(Size));
-			ItemSize(ToIm(Size), TextBaselineY);
+			const ImRect Bb(Window->DC.CursorPos, Window->DC.CursorPos + Size);
+			ItemSize(Size, TextBaselineY);
 			ItemAdd(Bb, 0);
+		}
+
+		void DummyBaselineAs(const vec2& Size, float TextBaselineY)
+		{
+			Gecko_Exports_ImGui_GuardNonRender();
+			DummyBaseline(ToIm(Size), TextBaselineY);
 		}
 		UI_EXPORT("void Dummy(const vec2&in size, float text_baseline_y)", DummyBaselineAs);
 
@@ -1301,13 +1583,14 @@ namespace Gecko::Exports::ImGui
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
 			PushTextWrapPos(WrapLocalPosX);
+			PushItem(UiItem::TextWrap, [] { ::ImGui::PopTextWrapPos(); });
 		}
 		UI_EXPORT("void PushTextWrapPos(float wrap_local_pos_x = 0.0f)", PushTextWrapPosAs);
 
 		void PopTextWrapPosAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (CanPop(GetCurrentWindow()->DC.TextWrapPosStack.Size, 0, 1, "PopTextWrapPos")) PopTextWrapPos();
+			PopItem(UiItem::TextWrap);
 		}
 		UI_EXPORT("void PopTextWrapPos()", PopTextWrapPosAs);
 
@@ -1366,25 +1649,29 @@ namespace Gecko::Exports::ImGui
 		since   v1.0.0
 		!CompatMeta
 		*/
-		Gecko_Exports_ImGui_MakeTrivialReturnFn(BeginMenuBar, bool);
-		Gecko_Exports_ImGui_MakeEndFn(MenuBar, (GImGui->CurrentWindow->Flags & ImGuiWindowFlags_MenuBar) and GImGui->CurrentWindow->DC.MenuBarAppending);
+		bool BeginMenuBarAs()
+		{
+			Gecko_Exports_ImGui_GuardNonRender(false);
+			if (not BeginMenuBar()) return false;
+			PushItem(UiItem::MenuBar, [] { ::ImGui::EndMenuBar(); });
+			return true;
+		}
+		UI_EXPORT("bool BeginMenuBar()", BeginMenuBarAs);
+		Gecko_Exports_ImGui_MakeEndFn(MenuBar);
 
 		bool BeginMenuAs(std::u8string& Label, bool Enabled)
 		{
 			Gecko_Exports_ImGui_GuardNonRender(false);
-			return BeginMenu((const char*)Label.c_str(), Enabled);
+			if (not BeginMenu((const char*)Label.c_str(), Enabled)) return false;
+			PushItem(UiItem::Menu, [] { ::ImGui::EndMenu(); });
+			return true;
 		}
 		UI_EXPORT("bool BeginMenu(const string&in label, bool enabled = true)", BeginMenuAs);
 
 		void EndMenuAs()
 		{
 			Gecko_Exports_ImGui_GuardNonRender();
-			if (not (GImGui->CurrentWindow->Flags & ImGuiWindowFlags_Popup) or not (GImGui->CurrentWindow->Flags & ImGuiWindowFlags_ChildMenu))
-			{
-				UiError("EndMenu was called without a matching BeginMenu");
-				return;
-			}
-			::ImGui::EndMenu();
+			PopItem(UiItem::Menu);
 		}
 		UI_EXPORT("void EndMenu()", EndMenuAs);
 
@@ -1519,12 +1806,40 @@ namespace Gecko::Exports::ImGui
 		for     UI
 		with    bool IsGameUIVisible()
 		being   function
-		declare partial
-		reason  Always true for now
+		declare full
 		since   v1.0.0
 		!CompatMeta
 		*/
-		bool IsGameUIVisibleAs() { return true; }
+		bool IsGameUIVisibleAs()
+		{
+#ifdef X64
+			TwinkTrackmania& Tm = gTwinkie.TrackmaniaMgr;
+			CMwNod* Playground = Tm.ParamGet<CMwNod*>(Tm.GetApp(), "CurrentPlayground");
+			if (!Playground) return true;
+			CMwNod* Interface = Tm.ParamGet<CMwNod*>(Playground, "Interface");
+			if (!TwinkTrackmania::IsNodKindOf(Interface, "CGamePlaygroundInterface")) return true;
+			return ReadAddr(int32_t, (uintptr_t)Interface + O_M_CGAMEPLAYGROUNDINTERFACE_DISPLAYMODE_TMCN) != 0;
+#else
+			TwinkTrackmania& Tm = gTwinkie.TrackmaniaMgr;
+			if (IsGame(EGame::Trackmania1)) return true;
+			CMwNod* Race = Tm.ParamGet<CMwNod*>(Tm.GetApp(), "CurrentRace");
+			if (!TwinkTrackmania::IsNodKindOf(Race, "CTrackManiaRace")) return true;
+			uintptr_t RaceAddr = (uintptr_t)Race;
+			if (IsGame(EGame::TrackmaniaOriginal))
+				return ReadAddr(int32_t, RaceAddr + O_M_CTRACKMANIARACE_INTERFACEVISIBLE_TMO) != 0;
+			if (IsGame(EGame::TrackmaniaSunriseExtreme))
+				return ReadAddr(int32_t, RaceAddr + O_M_CTRACKMANIARACE_INTERFACEVISIBLE_TMSX) != 0;
+			if (IsGame(EGame::TrackmaniaNationsESWC))
+				return ReadAddr(int32_t, RaceAddr + O_M_CTRACKMANIARACE_INTERFACEHIDDEN_ESWC) == 0;
+			if (IsGame(EGame::TrackmaniaUnited))
+			{
+				uintptr_t Visibility = ReadAddr(uintptr_t, RaceAddr + O_M_CTRACKMANIARACE_INTERFACEVISIBILITY_TMU);
+				if (!Visibility) return true;
+				return ReadAddr(int32_t, Visibility + O_M_INTERFACEVISIBILITY_USERVISIBLE_TMU) != 0;
+			}
+			return true;
+#endif
+		}
 		UI_EXPORT("bool IsGameUIVisible()", IsGameUIVisibleAs);
 
 		/*
@@ -1709,16 +2024,21 @@ namespace Gecko::Exports::ImGui
 			Self->AddBezierQuadratic(ToIm(P1), ToIm(P2), ToIm(P3), Col(Color), Thickness, Segments);
 		}
 
-		void DL_AddText(const vec2& Pos, const vec4& Color, std::u8string& Str, ScriptFont* Font, float Size, float WrapWidth, ImDrawList* Self)
+		void AddTextWithFont(ImDrawList* Self, const ImVec2& Pos, ImU32 Color, const char* Begin, const char* End, ScriptFont* Font, float Size, float WrapWidth)
 		{
-			Gecko_Exports_ImGui_GuardNonRender();
-
 			ImFont* Using = Font ? Font->Get() : nullptr;
 			if (!Using) Using = GetFont();
 			if (Size <= 0.0f) Size = Font ? Font->Size : GetFontSize();
 
+			Self->AddText(Using, Size, Pos, Color, Begin, End, WrapWidth);
+		}
+
+		void DL_AddText(const vec2& Pos, const vec4& Color, std::u8string& Str, ScriptFont* Font, float Size, float WrapWidth, ImDrawList* Self)
+		{
+			Gecko_Exports_ImGui_GuardNonRender();
+
 			const char* Begin = (const char*)Str.c_str();
-			Self->AddText(Using, Size, ToIm(Pos), Col(Color), Begin, Begin + Str.size(), WrapWidth);
+			AddTextWithFont(Self, ToIm(Pos), Col(Color), Begin, Begin + Str.size(), Font, Size, WrapWidth);
 		}
 
 		void DL_AddImageUv(Texture* Tex, const vec2& Pos, const vec2& Size, ImU32 Color, ImVec2 Uv0, ImVec2 Uv1, ImDrawList* Self)
@@ -1742,12 +2062,9 @@ namespace Gecko::Exports::ImGui
 			DL_AddImageUv(Tex, Pos, Size, ColRgba(Color), { 0, 0 }, { 1, 1 }, Self);
 		}
 
-		void DL_AddImageRotated(Texture* Tex, const vec2& Pos, const vec2& Size, uint32_t Color, float Rotation, const vec2& Origin, ImDrawList* Self)
+		void AddImageRotatedCore(ImDrawList* Self, ImTextureID Id, const ImVec2& TopLeft, const ImVec2& Size, ImU32 Color, float Rotation, const ImVec2& Origin)
 		{
-			Gecko_Exports_ImGui_GuardNonRender();
-			if (!Tex) return;
-
-			ImVec2 Pivot = ToIm(Pos) + ToIm(Origin);
+			ImVec2 Pivot = TopLeft + Origin;
 			float Cos = cosf(Rotation);
 			float Sin = sinf(Rotation);
 			auto Rotate = [&](ImVec2 Point)
@@ -1756,11 +2073,18 @@ namespace Gecko::Exports::ImGui
 				return ImVec2(Pivot.x + Delta.x * Cos - Delta.y * Sin, Pivot.y + Delta.x * Sin + Delta.y * Cos);
 			};
 
-			ImVec2 TopLeft = ToIm(Pos);
-			ImVec2 BottomRight = ToIm(Pos) + ToIm(Size);
-			Self->AddImageQuad(Tex->Get(),
+			ImVec2 BottomRight = TopLeft + Size;
+			Self->AddImageQuad(Id,
 				Rotate(TopLeft), Rotate(ImVec2(BottomRight.x, TopLeft.y)), Rotate(BottomRight), Rotate(ImVec2(TopLeft.x, BottomRight.y)),
-				ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1), ColRgba(Color));
+				ImVec2(0, 0), ImVec2(1, 0), ImVec2(1, 1), ImVec2(0, 1), Color);
+		}
+
+		void DL_AddImageRotated(Texture* Tex, const vec2& Pos, const vec2& Size, uint32_t Color, float Rotation, const vec2& Origin, ImDrawList* Self)
+		{
+			Gecko_Exports_ImGui_GuardNonRender();
+			if (!Tex) return;
+
+			AddImageRotatedCore(Self, Tex->Get(), ToIm(Pos), ToIm(Size), ColRgba(Color), Rotation, ToIm(Origin));
 		}
 
 		void DL_AddImagePart(Texture* Tex, const vec2& Pos, const vec2& Size, uint32_t Color, const vec4& Uv, ImDrawList* Self)
@@ -1838,6 +2162,11 @@ namespace Gecko::Exports::ImGui
 		DRAWLIST_METHOD("void AddImage(Texture@+ texture, const vec2&in pos, const vec2&in size, uint color, float rotation, const vec2&in origin = vec2(0, 0))", DL_AddImageRotated);
 	}
 
+	bool IsGameUiVisible()
+	{
+		return IsGameUIVisibleAs();
+	}
+
 	void Registrar(asIScriptEngine* Engine)
 	{
 		// First, since some functions' default arguments use them
@@ -1883,4 +2212,297 @@ namespace Gecko::Exports::ImGui
 		RegisterWidgets(Engine);
 		RegisterPlot(Engine);
 	}
+}
+
+namespace TwinkieX::UI
+{
+	namespace GI = Gecko::Exports::ImGui;
+
+	using TextureRef = std::shared_ptr<::Texture>;
+	using FontRef = std::shared_ptr<ScriptFont>;
+
+	static bool InFrame()
+	{
+		ImGuiContext* Context = ::ImGui::GetCurrentContext();
+		return Context and Context->WithinFrameScope and Context->CurrentWindow;
+	}
+
+	static bool HasFont()
+	{
+		ImGuiContext* Context = ::ImGui::GetCurrentContext();
+		return Context and Context->Font;
+	}
+
+	static TextureRef* TextureOf(void* Impl)
+	{
+		return (TextureRef*)Impl;
+	}
+
+	static FontRef* FontOf(void* Impl)
+	{
+		return (FontRef*)Impl;
+	}
+
+	static std::u8string ToUtf8(const std::string& Text)
+	{
+		return std::u8string((const char8_t*)Text.data(), Text.size());
+	}
+
+	struct TextureAccess
+	{
+		static ::Texture* Get(const Texture& Target)
+		{
+			return Target.Impl ? TextureOf(Target.Impl)->get() : nullptr;
+		}
+
+		static Texture Make(::Texture* Owned)
+		{
+			Texture Result;
+			if (Owned) Result.Impl = new TextureRef(Owned);
+			return Result;
+		}
+	};
+
+	struct FontAccess
+	{
+		static ScriptFont* Get(const Font* Target)
+		{
+			return Target and Target->Impl ? FontOf(Target->Impl)->get() : nullptr;
+		}
+
+		static Font MakeOwned(ScriptFont* Owned)
+		{
+			Font Result;
+			if (Owned) Result.Impl = new FontRef(Owned);
+			return Result;
+		}
+
+		static Font MakeShared(ScriptFont* Shared)
+		{
+			Font Result;
+			if (Shared) Result.Impl = new FontRef(Shared, [](ScriptFont*) {});
+			return Result;
+		}
+	};
+
+	Texture::Texture() : Impl(nullptr) {}
+
+	Texture::Texture(const Texture& Other) : Impl(Other.Impl ? new TextureRef(*TextureOf(Other.Impl)) : nullptr) {}
+
+	Texture::Texture(Texture&& Other) noexcept : Impl(Other.Impl)
+	{
+		Other.Impl = nullptr;
+	}
+
+	Texture& Texture::operator=(const Texture& Other)
+	{
+		if (this == &Other) return *this;
+		TextureRef* Copy = Other.Impl ? new TextureRef(*TextureOf(Other.Impl)) : nullptr;
+		delete TextureOf(Impl);
+		Impl = Copy;
+		return *this;
+	}
+
+	Texture& Texture::operator=(Texture&& Other) noexcept
+	{
+		if (this == &Other) return *this;
+		delete TextureOf(Impl);
+		Impl = Other.Impl;
+		Other.Impl = nullptr;
+		return *this;
+	}
+
+	Texture::~Texture()
+	{
+		delete TextureOf(Impl);
+	}
+
+	bool Texture::IsValid() const { return Impl != nullptr; }
+	Texture::operator bool() const { return IsValid(); }
+
+	ImTextureID Texture::GetID() const
+	{
+		::Texture* From = TextureAccess::Get(*this);
+		return From ? From->Get() : ImTextureID_Invalid;
+	}
+
+	ImVec2 Texture::GetSize() const
+	{
+		::Texture* From = TextureAccess::Get(*this);
+		return From ? From->GetSize() : ImVec2(0.0f, 0.0f);
+	}
+
+	Font::Font() : Impl(nullptr) {}
+
+	Font::Font(const Font& Other) : Impl(Other.Impl ? new FontRef(*FontOf(Other.Impl)) : nullptr) {}
+
+	Font::Font(Font&& Other) noexcept : Impl(Other.Impl)
+	{
+		Other.Impl = nullptr;
+	}
+
+	Font& Font::operator=(const Font& Other)
+	{
+		if (this == &Other) return *this;
+		FontRef* Copy = Other.Impl ? new FontRef(*FontOf(Other.Impl)) : nullptr;
+		delete FontOf(Impl);
+		Impl = Copy;
+		return *this;
+	}
+
+	Font& Font::operator=(Font&& Other) noexcept
+	{
+		if (this == &Other) return *this;
+		delete FontOf(Impl);
+		Impl = Other.Impl;
+		Other.Impl = nullptr;
+		return *this;
+	}
+
+	Font::~Font()
+	{
+		delete FontOf(Impl);
+	}
+
+	bool Font::IsValid() const { return Impl != nullptr; }
+	Font::operator bool() const { return IsValid(); }
+
+	ImFont* Font::Get() const
+	{
+		ScriptFont* From = FontAccess::Get(this);
+		return From ? From->Get() : nullptr;
+	}
+
+	float Font::GetFontSize() const
+	{
+		ScriptFont* From = FontAccess::Get(this);
+		return From ? From->Size : 0.0f;
+	}
+
+	Texture LoadTexture(const std::string& Path)
+	{
+		if (not TwinkUiState::Device) return {};
+		try
+		{
+			std::u8string Name = ToUtf8(Path);
+			return TextureAccess::Make(GI::LoadTextureAs_File(Name));
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	Texture LoadTexture(const std::vector<uint8_t>& Data)
+	{
+		if (not TwinkUiState::Device or Data.empty()) return {};
+		std::vector<uint8_t> Bytes = Data;
+		return TextureAccess::Make(GI::TextureFromMemory(Bytes.data(), Bytes.size()));
+	}
+
+	Font LoadFont(const std::string& Path, float Size)
+	{
+		try
+		{
+			return FontAccess::MakeOwned(ScriptFont::Load(Path, Size));
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	Font LoadFont(const std::string& Path, float Size, const std::vector<uint32_t>& Ranges)
+	{
+		try
+		{
+			return FontAccess::MakeOwned(ScriptFont::Load(Path, Size, GI::RangesFrom(Ranges)));
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	Font LoadFont(const std::string& Path, float Size, int32_t MinChar, int32_t MaxChar)
+	{
+		try
+		{
+			return FontAccess::MakeOwned(ScriptFont::Load(Path, Size, { GI::ClampGlyph(MinChar), GI::ClampGlyph(MaxChar) }));
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	Font LoadSystemFont(const std::string& Filename)
+	{
+		try
+		{
+			return FontAccess::MakeOwned(ScriptFont::LoadSystem(Filename));
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	Font DefaultFont() { return FontAccess::MakeShared(ScriptFont::GetDefault()); }
+	Font DefaultBoldFont() { return FontAccess::MakeShared(ScriptFont::GetDefaultBold()); }
+	Font DefaultMonoFont() { return FontAccess::MakeShared(ScriptFont::GetDefaultMono()); }
+
+	void PushFont(const Font& Using)
+	{
+		if (not InFrame()) return;
+		ScriptFont* From = FontAccess::Get(&Using);
+		::ImGui::PushFont(From ? From->Get() : nullptr, From ? From->Size : 0.0f);
+	}
+
+	void PushFont(const Font& Using, float Size)
+	{
+		if (not InFrame()) return;
+		ScriptFont* From = FontAccess::Get(&Using);
+		::ImGui::PushFont(From ? From->Get() : nullptr, Size);
+	}
+
+	int32_t CalcWordWrapPosition(float Size, const std::string& Text, float WrapWidth, int32_t TextOffset, const Font* Using)
+	{
+		if (not HasFont()) return 0;
+		std::u8string Utf8 = ToUtf8(Text);
+		return GI::CalcWordWrapPositionAs(Size, Utf8, WrapWidth, TextOffset, FontAccess::Get(Using));
+	}
+
+	ImVec2 MeasureString(const std::string& Text, const Font* Using, float Size, float WrapWidth)
+	{
+		if (not HasFont()) return ImVec2(0.0f, 0.0f);
+		std::u8string Utf8 = ToUtf8(Text);
+		auto Measured = GI::MeasureStringAs(Utf8, FontAccess::Get(Using), Size, WrapWidth);
+		return ImVec2(Measured.x, Measured.y);
+	}
+
+	void AddText(ImDrawList* DrawList, const ImVec2& Pos, ImU32 Color, const std::string& Text, const Font* Using, float Size, float WrapWidth)
+	{
+		if (not DrawList or not InFrame()) return;
+		GI::AddTextWithFont(DrawList, Pos, Color, Text.data(), Text.data() + Text.size(), FontAccess::Get(Using), Size, WrapWidth);
+	}
+
+	void AddImageRotated(ImDrawList* DrawList, const Texture& Tex, const ImVec2& Pos, const ImVec2& Size, ImU32 Color, float Rotation, const ImVec2& Origin)
+	{
+		::Texture* From = TextureAccess::Get(Tex);
+		if (not DrawList or not From or not InFrame()) return;
+		GI::AddImageRotatedCore(DrawList, From->Get(), Pos, Size, Color, Rotation, Origin);
+	}
+
+	void Dummy(const ImVec2& Size, float TextBaselineY)
+	{
+		if (InFrame()) GI::DummyBaseline(Size, TextBaselineY);
+	}
+
+	ImGuiWindowFlags GetDefaultWindowFlags() { return GI::GetDefaultWindowFlagsAs(); }
+	bool IsOverlayShown() { return GI::IsOverlayShownAs(); }
+	void ShowOverlay() { GI::ShowOverlayAs(); }
+	void HideOverlay() { GI::HideOverlayAs(); }
+	bool IsGameUIVisible() { return GI::IsGameUiVisible(); }
+	bool IsDockingEnabled() { return GI::IsDockingEnabledAs(); }
 }

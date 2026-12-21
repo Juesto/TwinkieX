@@ -80,7 +80,13 @@ namespace Gecko
 		intmax_t ActiveScriptIdx = -1;
 		CallbackType ActiveCallbackType = CallbackType::Main;
 		std::chrono::milliseconds TimeoutDurationMs = 1000ms;
+		bool VerboseCompileLog = false;
+		bool AllowScriptConflicts = false;
+		int64_t SignatureMode = 2;
+		bool EngineStopped = false;
 		std::filesystem::path ImportsPath;
+		std::filesystem::path ApplicationScriptsPath;
+		std::filesystem::path UserScriptsPath;
 		bool SettingsOpenRequested = false;
 		bool Running = false;
 		uint32_t MainThreadId = 0;
@@ -108,7 +114,9 @@ namespace Gecko
 		void RunContextTick(RunContext);
 		void InvokeLoadCallbacks(CMwNod* Nod, uint32_t ClassId);
 
-		void RenderDevMenu();
+		std::string SignatureModeError(const Script&) const;
+		void StopEngine();
+		void ClearScripts();
 		bool HasSettingsUi(const Script&);
 		void RenderScriptSettings(size_t ScriptIdx);
 		void SetEnabled(size_t ScriptIdx, bool Enabled);
@@ -132,11 +140,13 @@ namespace Gecko
 		bool RunCallback(size_t ScriptIdx, CallbackType CallbackType, const std::function<void(asIScriptContext*)>& SetArgs = {});
 		// Adds a script from an .op archive, or from a folder whose .as files (subfolders included) are built as one script
 		// Loads a plugin while the game is running, returning null if it couldn't be loaded or built
-		Script* LoadPlugin(const std::filesystem::path&);
+		Script* LoadPlugin(const std::filesystem::path&, bool FromApplicationFolder, std::string_view Reason = "by a plugin");
+		void UnloadScript(Script&);
 		bool CheckLoadedPlugin(Script&);
-		void AddFromFile(const std::filesystem::path&, const std::u8string&);
+		void AddFromFile(const std::filesystem::path&, const std::u8string&, bool FromApplicationFolder = false);
 		void ReloadScript(Script&);
 		void RebuildScript(Script&);
+		void MarkUnstable(Script&);
 		void ProcessPendingPluginChanges();
 		// Reads and preprocesses the script's source codes from its ScriptPath
 		void LoadSources(Script&);

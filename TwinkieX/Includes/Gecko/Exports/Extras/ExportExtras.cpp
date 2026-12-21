@@ -4,6 +4,7 @@
 #include <Gecko/Exports/Global/MemoryBuffer/MemoryBuffer.h>
 #include <Gecko/Exports/Math/Math.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
+#include <ModuleApi/Extras.h>
 #include <bcrypt.h>
 #include <random>
 #include <regex>
@@ -82,14 +83,17 @@ namespace Gecko::Exports::Extras
 		}
 	}
 
-	static CScriptArray* Groups(const std::smatch& Match)
+	static std::vector<std::string> Groups(const std::smatch& Match)
+	{
+		std::vector<std::string> Result;
+		for (const auto& Group : Match) Result.push_back(Group.str());
+		return Result;
+	}
+
+	static CScriptArray* ToStringArray(std::vector<std::string>&& Strings)
 	{
 		CScriptArray* Result = NewStringArray();
-		for (const auto& Group : Match)
-		{
-			std::string Text = Group.str();
-			Result->InsertLast(&Text);
-		}
+		for (std::string& Text : Strings) Result->InsertLast(&Text);
 		return Result;
 	}
 
@@ -140,35 +144,52 @@ namespace Gecko::Exports::Extras
 	}
 	REGEX_FN("bool Contains(const string&in source, const string&in pattern, int flags = Regex::Flags::ECMAScript)", Contains);
 
-	static CScriptArray* Match(const std::string& Source, const std::string& Pattern, int Flags)
+	static std::vector<std::string> MatchGroups(const std::string& Source, const std::string& Pattern, int Flags)
 	{
 		std::regex Regex;
 		std::smatch Result;
 		if (Compile(Pattern, Flags, Regex) and std::regex_match(Source, Result, Regex)) return Groups(Result);
-		return NewStringArray();
+		return {};
+	}
+
+	static CScriptArray* Match(const std::string& Source, const std::string& Pattern, int Flags)
+	{
+		return ToStringArray(MatchGroups(Source, Pattern, Flags));
 	}
 	REGEX_FN("string[]@ Match(const string&in source, const string&in pattern, int flags = Regex::Flags::ECMAScript)", Match);
 
-	static CScriptArray* Search(const std::string& Source, const std::string& Pattern, int Flags)
+	static std::vector<std::string> SearchGroups(const std::string& Source, const std::string& Pattern, int Flags)
 	{
 		std::regex Regex;
 		std::smatch Result;
 		if (Compile(Pattern, Flags, Regex) and std::regex_search(Source, Result, Regex)) return Groups(Result);
-		return NewStringArray();
+		return {};
+	}
+
+	static CScriptArray* Search(const std::string& Source, const std::string& Pattern, int Flags)
+	{
+		return ToStringArray(SearchGroups(Source, Pattern, Flags));
 	}
 	REGEX_FN("string[]@ Search(const string&in source, const string&in pattern, int flags = Regex::Flags::ECMAScript)", Search);
 
-	static SearchAllResult* SearchAll(const std::string& Source, const std::string& Pattern, int Flags)
+	static std::vector<std::vector<std::string>> CollectAll(const std::string& Source, const std::string& Pattern, int Flags)
 	{
-		SearchAllResult* Result = new SearchAllResult();
+		std::vector<std::vector<std::string>> Matches;
 		std::regex Regex;
-		if (not Compile(Pattern, Flags, Regex)) return Result;
+		if (not Compile(Pattern, Flags, Regex)) return Matches;
 		for (auto It = std::sregex_iterator(Source.begin(), Source.end(), Regex); It != std::sregex_iterator(); ++It)
 		{
 			std::vector<std::string> Groups;
 			for (const auto& Group : *It) Groups.push_back(Group.str());
-			Result->Matches.push_back(std::move(Groups));
+			Matches.push_back(std::move(Groups));
 		}
+		return Matches;
+	}
+
+	static SearchAllResult* SearchAll(const std::string& Source, const std::string& Pattern, int Flags)
+	{
+		SearchAllResult* Result = new SearchAllResult();
+		Result->Matches = CollectAll(Source, Pattern, Flags);
 		return Result;
 	}
 	REGEX_FN("SearchAllResult@ SearchAll(const string&in source, const string&in pattern, int flags = Regex::Flags::ECMAScript)", SearchAll);
@@ -353,6 +374,8 @@ namespace Gecko::Exports::Extras
 	with    float Float(float min, float max)
 	with    double Double()
 	with    double Double(double min, double max)
+	with    void Seed()
+	with    void Seed(uint64 seed)
 	being   method
 	of      Randomizer
 	declare full
@@ -371,6 +394,12 @@ namespace Gecko::Exports::Extras
 	RANDOMIZER_METHOD("float Float(float min, float max)", Randomizer_Range<float>);
 	RANDOMIZER_METHOD("double Double()", Randomizer_Full<double>);
 	RANDOMIZER_METHOD("double Double(double min, double max)", Randomizer_Range<double>);
+
+	static void Randomizer_SeedDefault(Randomizer* Self) { Self->seed(5489u); }
+	RANDOMIZER_METHOD("void Seed()", Randomizer_SeedDefault);
+
+	static void Randomizer_Seed(uint64_t Seed, Randomizer* Self) { Self->seed(Seed); }
+	RANDOMIZER_METHOD("void Seed(uint64 seed)", Randomizer_Seed);
 
 	static HWND GameWindow()
 	{
@@ -469,4 +498,52 @@ namespace Gecko::Exports::Extras
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::Crypto
+{
+	namespace GE = Gecko::Exports::Extras;
+
+	std::string MD5(const std::string& Str) { return GE::MD5(Str); }
+	std::string Sha1(const std::string& Str) { return GE::Sha1(Str); }
+	std::string Sha256(const std::string& Str) { return GE::Sha256(Str); }
+	std::string Sha512(const std::string& Str) { return GE::Sha512(Str); }
+	std::vector<uint8_t> Random(int32_t Length) { return GE::RandomBytes(Length); }
+	std::string RandomBase64(int32_t Length, bool Url) { return GE::RandomBase64(Length, Url); }
+}
+
+namespace TwinkieX::Display
+{
+	namespace GE = Gecko::Exports::Extras;
+
+	int32_t GetWidth() { return GE::GetWidth(); }
+	int32_t GetHeight() { return GE::GetHeight(); }
+
+	vec2 GetSize()
+	{
+		Gecko::Exports::Math::vec2 Size = GE::GetSize();
+		return { { Size.x, Size.y } };
+	}
+
+	void SetSize(int32_t Width, int32_t Height) { GE::SetSize(Width, Height); }
+	void SetSize(const vec2& Size) { GE::SetSizeVec({ Size[0], Size[1] }); }
+	void Activate() { GE::Activate(); }
+	void Restore() { GE::Restore(); }
+	void Maximize() { GE::Maximize(); }
+	void Minimize() { GE::Minimize(); }
+	void Foreground() { GE::Foreground(); }
+}
+
+namespace TwinkieX::Regex
+{
+	namespace GE = Gecko::Exports::Extras;
+
+	static_assert((int32_t)Flags::Collate == (int32_t)GE::RegexCollate and (int32_t)Flags::Egrep == (int32_t)GE::RegexEgrep);
+
+	std::string Replace(const std::string& Source, const std::string& Pattern, const std::string& With, int32_t Options) { return GE::Replace(Source, Pattern, With, Options); }
+	bool IsMatch(const std::string& Source, const std::string& Pattern, int32_t Options) { return GE::IsMatch(Source, Pattern, Options); }
+	bool Contains(const std::string& Source, const std::string& Pattern, int32_t Options) { return GE::Contains(Source, Pattern, Options); }
+	std::vector<std::string> Match(const std::string& Source, const std::string& Pattern, int32_t Options) { return GE::MatchGroups(Source, Pattern, Options); }
+	std::vector<std::string> Search(const std::string& Source, const std::string& Pattern, int32_t Options) { return GE::SearchGroups(Source, Pattern, Options); }
+	SearchAllResult SearchAll(const std::string& Source, const std::string& Pattern, int32_t Options) { return GE::CollectAll(Source, Pattern, Options); }
 }

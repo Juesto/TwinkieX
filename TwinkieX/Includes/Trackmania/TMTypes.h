@@ -1127,11 +1127,11 @@ namespace TMU
 	struct CMwMemberInfoClassArray : CMwMemberInfo
 	{
 		uint32_t Pad0;
+		const char* ElementNameSingular;
 		uint32_t Pad1;
-		uint32_t Pad2;
 		CMwClassInfo* ArrayClassInfo;
+		uint32_t Pad2;
 		uint32_t Pad3;
-		uint32_t Pad4;
 	};
 
 	struct CMwMemberInfoProc : CMwMemberInfo
@@ -1491,6 +1491,7 @@ public:
 	enum ItemType
 	{
 		ITEM_MEMBER = 0,
+		ITEM_INDEX = 1,
 		ITEM_BOOL = 0x10000001,
 		ITEM_OBJECT = 0x10000002,
 		ITEM_ENUM = 0x10000003,

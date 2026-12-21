@@ -4,6 +4,7 @@
 #include <Gecko/Exports/Math/Math.h>
 #include <Gecko/Exports/Trackmania/Trackmania.h>
 #include <Twinkie/Twinkie.h>
+#include <ModuleApi/Dev.h>
 #include <cctype>
 #include <sstream>
 
@@ -17,8 +18,19 @@ namespace Gecko::Exports::Dev
 #define FORCECAST_BEHAVIOUR(Beh_, Decl_, Fn_) GECKO_EXPORT_BEHAVIOUR(s_Exports, "Dev", "ForceCast<T>", Beh_, Decl_, asFUNCTION(Fn_), asCALL_CDECL_OBJLAST)
 #define FORCECAST_METHOD(Decl_, Fn_) GECKO_EXPORT_METHOD(s_Exports, "Dev", "ForceCast<T>", Decl_, asFUNCTION(Fn_), asCALL_CDECL_OBJLAST)
 
+	static thread_local int s_ModuleCallDepth = 0;
+
+	struct DevModuleCallScope
+	{
+		DevModuleCallScope() { s_ModuleCallDepth++; }
+		DevModuleCallScope(const DevModuleCallScope&) = delete;
+		DevModuleCallScope& operator=(const DevModuleCallScope&) = delete;
+		~DevModuleCallScope() { s_ModuleCallDepth--; }
+	};
+
 	static void Throw(const std::string& Message)
 	{
+		if (s_ModuleCallDepth) return;
 		if (auto Ctx = asGetActiveContext()) Ctx->SetException(Message.c_str());
 	}
 
@@ -296,23 +308,44 @@ namespace Gecko::Exports::Dev
 	}
 
 	template<typename T>
-	static T GetOffsetT(void* Ref, int TypeId, uint32_t Offset)
+	static T ReadField(const uint8_t* Nod, uint32_t Offset)
 	{
 		T Value{};
-		if (uint8_t* Nod = NodFrom(Ref, TypeId)) memcpy(&Value, Nod + Offset, sizeof(T));
+		if (Nod) memcpy(&Value, Nod + Offset, sizeof(T));
 		return Value;
+	}
+
+	template<typename T>
+	static T GetOffsetT(void* Ref, int TypeId, uint32_t Offset)
+	{
+		return ReadField<T>(NodFrom(Ref, TypeId), Offset);
+	}
+
+	static std::string ReadFieldString(const uint8_t* Nod, uint32_t Offset)
+	{
+		return Nod ? Gecko::Exports::Trackmania::ReadGameString(*(const CFastString*)(Nod + Offset)) : std::string();
 	}
 
 	static std::string GetOffsetString(void* Ref, int TypeId, uint32_t Offset)
 	{
-		uint8_t* Nod = NodFrom(Ref, TypeId);
-		return Nod ? Gecko::Exports::Trackmania::ReadGameString(*(const CFastString*)(Nod + Offset)) : std::string();
+		return ReadFieldString(NodFrom(Ref, TypeId), Offset);
+	}
+
+	template<typename T>
+	static void WriteField(uint8_t* Nod, uint32_t Offset, const T& Value)
+	{
+		if (Nod) memcpy(Nod + Offset, &Value, sizeof(T));
 	}
 
 	template<typename T>
 	static void SetOffsetT(void* Ref, int TypeId, uint32_t Offset, const T& Value)
 	{
-		if (uint8_t* Nod = NodFrom(Ref, TypeId)) memcpy(Nod + Offset, &Value, sizeof(T));
+		WriteField(NodFrom(Ref, TypeId), Offset, Value);
+	}
+
+	static bool WriteFieldString(uint8_t* Nod, uint32_t Offset, const std::string& Value)
+	{
+		return Nod and Gecko::Exports::Trackmania::AssignGameString((CFastString*)(Nod + Offset), Value);
 	}
 
 	static void SetOffsetNod(void* Ref, int TypeId, uint32_t Offset, CMwNod* Value)
@@ -323,7 +356,7 @@ namespace Gecko::Exports::Dev
 	static void SetOffsetString(void* Ref, int TypeId, uint32_t Offset, const std::string& Value)
 	{
 		uint8_t* Nod = NodFrom(Ref, TypeId);
-		if (Nod and !Gecko::Exports::Trackmania::AssignGameString((CFastString*)(Nod + Offset), Value)) Throw("Couldn't set the string");
+		if (Nod and !WriteFieldString(Nod, Offset, Value)) Throw("Couldn't set the string");
 	}
 
 	static bool IsNodHandle(asIScriptEngine* Engine, int TypeId)
@@ -861,5 +894,223 @@ namespace Gecko::Exports::Dev
 
 		RegisterAll(Engine, s_Exports);
 		RegisterProcIntercepts(Engine);
+	}
+}
+
+namespace TwinkieX::Dev
+{
+	namespace GD = Gecko::Exports::Dev;
+	namespace GMath = Gecko::Exports::Math;
+
+	static_assert(sizeof(vec2) == sizeof(GMath::vec2) and sizeof(vec3) == sizeof(GMath::vec3) and sizeof(vec4) == sizeof(GMath::vec4));
+	static_assert(sizeof(int2) == sizeof(GMath::int2) and sizeof(int3) == sizeof(GMath::int3));
+	static_assert(sizeof(nat2) == sizeof(GMath::nat2) and sizeof(nat3) == sizeof(GMath::nat3));
+	static_assert(sizeof(iso3) == sizeof(GMath::iso3) and sizeof(iso4) == sizeof(GMath::iso4));
+
+	static uint8_t* NodBytes(CMwNod* Nod)
+	{
+		return (uint8_t*)Nod;
+	}
+
+	void Sleep(uint32_t Ms) { GD::Dev_Sleep(Ms); }
+	uint64_t BaseAddress() { return GD::BaseAddress(); }
+	uint64_t BaseAddressEnd() { return GD::BaseAddressEnd(); }
+
+	uint64_t FindPattern(const std::string& Pattern)
+	{
+		GD::DevModuleCallScope Scope;
+		return GD::FindPattern(Pattern);
+	}
+
+	std::string Patch(uint64_t Ptr, const std::string& Pattern)
+	{
+		GD::DevModuleCallScope Scope;
+		return GD::Patch(Ptr, Pattern);
+	}
+
+	uint64_t Allocate(uint32_t Size, bool Executable) { return GD::Allocate(Size, Executable); }
+	void Free(uint64_t Ptr) { GD::Free(Ptr); }
+	void DebugBreak() { GD::Dev_DebugBreak(); }
+
+	std::string Read(uint64_t Ptr, uint64_t Size) { return GD::Read(Ptr, Size); }
+	int8_t ReadInt8(uint64_t Ptr) { return GD::ReadT<int8_t>(Ptr); }
+	int16_t ReadInt16(uint64_t Ptr) { return GD::ReadT<int16_t>(Ptr); }
+	int32_t ReadInt32(uint64_t Ptr) { return GD::ReadT<int32_t>(Ptr); }
+	int64_t ReadInt64(uint64_t Ptr) { return GD::ReadT<int64_t>(Ptr); }
+	uint8_t ReadUint8(uint64_t Ptr) { return GD::ReadT<uint8_t>(Ptr); }
+	uint16_t ReadUint16(uint64_t Ptr) { return GD::ReadT<uint16_t>(Ptr); }
+	uint32_t ReadUint32(uint64_t Ptr) { return GD::ReadT<uint32_t>(Ptr); }
+	uint64_t ReadUint64(uint64_t Ptr) { return GD::ReadT<uint64_t>(Ptr); }
+	float ReadFloat(uint64_t Ptr) { return GD::ReadT<float>(Ptr); }
+	double ReadDouble(uint64_t Ptr) { return GD::ReadT<double>(Ptr); }
+	vec2 ReadVec2(uint64_t Ptr) { return GD::ReadT<vec2>(Ptr); }
+	vec3 ReadVec3(uint64_t Ptr) { return GD::ReadT<vec3>(Ptr); }
+	vec4 ReadVec4(uint64_t Ptr) { return GD::ReadT<vec4>(Ptr); }
+	int2 ReadInt2(uint64_t Ptr) { return GD::ReadT<int2>(Ptr); }
+	int3 ReadInt3(uint64_t Ptr) { return GD::ReadT<int3>(Ptr); }
+	nat2 ReadNat2(uint64_t Ptr) { return GD::ReadT<nat2>(Ptr); }
+	nat3 ReadNat3(uint64_t Ptr) { return GD::ReadT<nat3>(Ptr); }
+	iso3 ReadIso3(uint64_t Ptr) { return GD::ReadT<iso3>(Ptr); }
+	iso4 ReadIso4(uint64_t Ptr) { return GD::ReadT<iso4>(Ptr); }
+	std::string ReadCString(uint64_t Ptr, uint32_t Length) { return GD::ReadCStringLength(Ptr, Length); }
+	std::string ReadCString(uint64_t Ptr) { return GD::ReadCString(Ptr); }
+
+	template <typename T>
+	static T SafeReadValue(uint64_t Ptr)
+	{
+		GD::DevModuleCallScope Scope;
+		return GD::SafeReadT<T>(Ptr);
+	}
+
+	std::string SafeRead(uint64_t Ptr, uint64_t Size)
+	{
+		GD::DevModuleCallScope Scope;
+		return GD::SafeRead(Ptr, Size);
+	}
+
+	int8_t SafeReadInt8(uint64_t Ptr) { return SafeReadValue<int8_t>(Ptr); }
+	int16_t SafeReadInt16(uint64_t Ptr) { return SafeReadValue<int16_t>(Ptr); }
+	int32_t SafeReadInt32(uint64_t Ptr) { return SafeReadValue<int32_t>(Ptr); }
+	int64_t SafeReadInt64(uint64_t Ptr) { return SafeReadValue<int64_t>(Ptr); }
+	uint8_t SafeReadUint8(uint64_t Ptr) { return SafeReadValue<uint8_t>(Ptr); }
+	uint16_t SafeReadUint16(uint64_t Ptr) { return SafeReadValue<uint16_t>(Ptr); }
+	uint32_t SafeReadUint32(uint64_t Ptr) { return SafeReadValue<uint32_t>(Ptr); }
+	uint64_t SafeReadUint64(uint64_t Ptr) { return SafeReadValue<uint64_t>(Ptr); }
+	float SafeReadFloat(uint64_t Ptr) { return SafeReadValue<float>(Ptr); }
+	double SafeReadDouble(uint64_t Ptr) { return SafeReadValue<double>(Ptr); }
+	vec2 SafeReadVec2(uint64_t Ptr) { return SafeReadValue<vec2>(Ptr); }
+	vec3 SafeReadVec3(uint64_t Ptr) { return SafeReadValue<vec3>(Ptr); }
+	vec4 SafeReadVec4(uint64_t Ptr) { return SafeReadValue<vec4>(Ptr); }
+	int2 SafeReadInt2(uint64_t Ptr) { return SafeReadValue<int2>(Ptr); }
+	int3 SafeReadInt3(uint64_t Ptr) { return SafeReadValue<int3>(Ptr); }
+	nat2 SafeReadNat2(uint64_t Ptr) { return SafeReadValue<nat2>(Ptr); }
+	nat3 SafeReadNat3(uint64_t Ptr) { return SafeReadValue<nat3>(Ptr); }
+	iso3 SafeReadIso3(uint64_t Ptr) { return SafeReadValue<iso3>(Ptr); }
+	iso4 SafeReadIso4(uint64_t Ptr) { return SafeReadValue<iso4>(Ptr); }
+
+	std::string SafeReadCString(uint64_t Ptr, uint32_t Length)
+	{
+		GD::DevModuleCallScope Scope;
+		return GD::SafeReadCString(Ptr, Length);
+	}
+
+	void Write(uint64_t Ptr, const std::string& Pattern)
+	{
+		GD::DevModuleCallScope Scope;
+		GD::WritePattern(Ptr, Pattern);
+	}
+
+	void Write(uint64_t Ptr, int8_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, int16_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, int32_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, int64_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, uint8_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, uint16_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, uint32_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, uint64_t Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, float Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, double Value) { GD::WriteT(Ptr, Value); }
+	void Write(uint64_t Ptr, const vec2& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const vec3& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const vec4& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const int2& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const int3& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const nat2& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const nat3& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const iso3& Value) { GD::WriteRefT(Ptr, Value); }
+	void Write(uint64_t Ptr, const iso4& Value) { GD::WriteRefT(Ptr, Value); }
+	void WriteCString(uint64_t Ptr, const std::string& Str) { GD::WriteCString(Ptr, Str); }
+
+	template <typename T>
+	static void SafeWriteValue(uint64_t Ptr, const T& Value)
+	{
+		GD::DevModuleCallScope Scope;
+		GD::SafeWriteRefT(Ptr, Value);
+	}
+
+	void SafeWrite(uint64_t Ptr, const std::string& Pattern)
+	{
+		GD::DevModuleCallScope Scope;
+		GD::SafeWritePattern(Ptr, Pattern);
+	}
+
+	void SafeWrite(uint64_t Ptr, int8_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, int16_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, int32_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, int64_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, uint8_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, uint16_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, uint32_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, uint64_t Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, float Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, double Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const vec2& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const vec3& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const vec4& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const int2& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const int3& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const nat2& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const nat3& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const iso3& Value) { SafeWriteValue(Ptr, Value); }
+	void SafeWrite(uint64_t Ptr, const iso4& Value) { SafeWriteValue(Ptr, Value); }
+
+	void SafeWriteCString(uint64_t Ptr, const std::string& Str)
+	{
+		GD::DevModuleCallScope Scope;
+		GD::SafeWriteCString(Ptr, Str);
+	}
+
+	int8_t GetOffsetInt8(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int8_t>(NodBytes(Nod), Offset); }
+	int16_t GetOffsetInt16(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int16_t>(NodBytes(Nod), Offset); }
+	int32_t GetOffsetInt32(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int32_t>(NodBytes(Nod), Offset); }
+	int64_t GetOffsetInt64(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int64_t>(NodBytes(Nod), Offset); }
+	uint8_t GetOffsetUint8(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<uint8_t>(NodBytes(Nod), Offset); }
+	uint16_t GetOffsetUint16(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<uint16_t>(NodBytes(Nod), Offset); }
+	uint32_t GetOffsetUint32(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<uint32_t>(NodBytes(Nod), Offset); }
+	uint64_t GetOffsetUint64(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<uint64_t>(NodBytes(Nod), Offset); }
+	float GetOffsetFloat(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<float>(NodBytes(Nod), Offset); }
+	double GetOffsetDouble(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<double>(NodBytes(Nod), Offset); }
+	vec2 GetOffsetVec2(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<vec2>(NodBytes(Nod), Offset); }
+	vec3 GetOffsetVec3(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<vec3>(NodBytes(Nod), Offset); }
+	vec4 GetOffsetVec4(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<vec4>(NodBytes(Nod), Offset); }
+	int2 GetOffsetInt2(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int2>(NodBytes(Nod), Offset); }
+	int3 GetOffsetInt3(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<int3>(NodBytes(Nod), Offset); }
+	nat2 GetOffsetNat2(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<nat2>(NodBytes(Nod), Offset); }
+	nat3 GetOffsetNat3(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<nat3>(NodBytes(Nod), Offset); }
+	iso3 GetOffsetIso3(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<iso3>(NodBytes(Nod), Offset); }
+	iso4 GetOffsetIso4(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<iso4>(NodBytes(Nod), Offset); }
+	CMwNod* GetOffsetNod(CMwNod* Nod, uint32_t Offset) { return GD::ReadField<CMwNod*>(NodBytes(Nod), Offset); }
+	std::string GetOffsetString(CMwNod* Nod, uint32_t Offset) { return GD::ReadFieldString(NodBytes(Nod), Offset); }
+
+	void GetOffsetBytes(CMwNod* Nod, uint32_t Offset, void* Value, size_t Size)
+	{
+		if (Nod and Value) memcpy(Value, NodBytes(Nod) + Offset, Size);
+	}
+
+	void SetOffset(CMwNod* Nod, uint32_t Offset, int8_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, int16_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, int32_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, int64_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, uint8_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, uint16_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, uint32_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, uint64_t Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, float Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, double Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const vec2& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const vec3& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const vec4& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const int2& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const int3& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const nat2& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const nat3& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const iso3& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, const iso4& Value) { GD::WriteField(NodBytes(Nod), Offset, Value); }
+	void SetOffset(CMwNod* Nod, uint32_t Offset, CMwNod* NewNod) { GD::WriteField(NodBytes(Nod), Offset, NewNod); }
+	bool SetOffset(CMwNod* Nod, uint32_t Offset, const std::string& Str) { return GD::WriteFieldString(NodBytes(Nod), Offset, Str); }
+
+	void SetOffsetBytes(CMwNod* Nod, uint32_t Offset, const void* Value, size_t Size)
+	{
+		if (Nod and Value) memcpy(NodBytes(Nod) + Offset, Value, Size);
 	}
 }

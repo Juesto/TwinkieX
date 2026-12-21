@@ -30,6 +30,9 @@
     <ClInclude Include="Includes\Twinkie\TwinkTrackmania\TwinkTrackmania.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Includes\Utils\Folders.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Includes\Utils\Offsets.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -37,6 +40,84 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Includes\Twinkie\TwinkUi\TwinkUi.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\Twinkie\TwinkSettings\TwinkSettings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\SettingsSection.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Text.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Extras.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Time.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Json.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Net.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\IO.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Audio.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Discord.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\UI.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Reflection.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Dev.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\SettingsApi.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Import.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Fids.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Trackmania.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Global.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\XML.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\SQLite.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Meta.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Settings.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\ModuleApi\Coroutines.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\Twinkie\TwinkModules\TwinkModules.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\Twinkie\TwinkMenus\TwinkMenus.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes\Gecko\LiveCount.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Includes\Twinkie\TwinkNvg\TwinkNvg.h">
@@ -111,12 +192,6 @@
     <ClInclude Include="Includes\Twinkie\TwinkFilePicker\TwinkFilePickerExports.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Includes\DiscordGameSDK\SECRETS.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="Includes\DiscordGameSDK\DiscordStuff.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="Includes\DiscordGameSDK\achievement_manager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -168,7 +243,34 @@
     <ClInclude Include="Includes\DiscordGameSDK\discord.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="Includes\Twinkie\TwinkDiscordRP\TwinkDiscordRP.h">
+    <ClInclude Include="Includes/Modules/FidExplorerModule/FidExplorerModule.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Fids/Fids.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Import/Import.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/SQLite/SQLite.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Net/Socket.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Xml/Xml.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Tests/Tests.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Audio/Audio.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Audio/AudioDecode.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Includes/Gecko/Exports/Discord/Discord.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="Includes\Gecko\Exports\Extras\ExportExtras.h">
@@ -516,6 +618,9 @@
     <ClInclude Include="Includes\nanovg\src\D3D9PixelShader.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Includes\sqlite\sqlite3.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Includes\nanovg\src\D3D9PixelShaderAA.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -567,6 +672,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Twinkie\TwinkUi\TwinkUi.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Twinkie\TwinkSettings\TwinkSettings.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Twinkie\TwinkModules\TwinkModules.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Twinkie\TwinkMenus\TwinkMenus.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Twinkie\TwinkNvg\TwinkNvg.cpp">
@@ -629,9 +743,6 @@
     <ClCompile Include="Twinkie\TwinkFilePicker\TwinkFilePicker.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="Includes\DiscordGameSDK\DiscordStuff.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="Includes\DiscordGameSDK\achievement_manager.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -672,9 +783,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Includes\DiscordGameSDK\voice_manager.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="Twinkie\TwinkDiscordRP\TwinkDiscordRP.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Twinkie\TwinkNotifications\TwinkNotifications.cpp">
@@ -884,6 +992,36 @@
     <ClCompile Include="Includes\Gecko\Exports\imgui\ExportImplot.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="Includes/Modules/FidExplorerModule/FidExplorerModule.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Fids/Fids.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Import/Import.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/SQLite/SQLite.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Net/Socket.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Xml/Xml.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Tests/Tests.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Audio/Audio.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Audio/AudioDecode.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes/Gecko/Exports/Discord/Discord.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Includes/Gecko/Exports/Dev/ProcIntercept.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -987,6 +1125,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Includes\nanovg\src\nanovg_d3d11.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Includes\sqlite\sqlite3.c">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="Includes\nanovg\src\nanovg_d3d9.cpp">

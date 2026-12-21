@@ -483,6 +483,46 @@ namespace Veridian
         return RegisteredSettings != 0;
     }
 
+    std::string GetActiveSection()
+    {
+        return ActiveSection;
+    }
+
+    void SetSectionCategory(const std::string& Section, std::string Category)
+    {
+        if (VastVeridian) VastVeridian->SettingValues[Section].Category = std::move(Category);
+    }
+
+    std::string GetSectionCategory(const std::string& Section)
+    {
+        if (not VastVeridian or not VastVeridian->SettingValues.contains(Section)) return {};
+        return VastVeridian->SettingValues.at(Section).Category;
+    }
+
+    std::string GetSectionFacingName(const std::string& Section)
+    {
+        if (not VastVeridian or not VastVeridian->SettingValues.contains(Section)) return Section;
+        const std::string& FacingName = VastVeridian->SettingValues.at(Section).FacingName;
+        return FacingName.empty() ? Section : FacingName;
+    }
+
+    std::vector<std::string> GetSectionOrder()
+    {
+        return VastVeridian ? VastVeridian->SettingOrder : std::vector<std::string>();
+    }
+
+    bool IsSectionVisible(const std::string& Section)
+    {
+        if (not VastVeridian or not VastVeridian->SettingValues.contains(Section)) return false;
+
+        size_t RegisteredSettings = 0;
+        for (auto& [Name, Setting] : VastVeridian->SettingValues[Section].Values)
+        {
+            if (Setting.Registered and not Setting.Hidden) RegisteredSettings++;
+        }
+        return IsSectionVisible(Section, RegisteredSettings);
+    }
+
     void RenderAll(std::string DefaultSectionName)
     {
         if (ActiveSection.empty()) ActiveSection = DefaultSectionName;

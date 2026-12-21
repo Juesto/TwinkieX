@@ -2,6 +2,7 @@
 #include "ExportSettings.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/PluginSettings.h>
+#include <ModuleApi/SettingsApi.h>
 #include <cstdlib>
 
 namespace Gecko::Exports::Settings
@@ -110,4 +111,20 @@ namespace Gecko::Exports::Settings
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::SettingsApi
+{
+	namespace GS = Gecko::Exports::Settings;
+
+	void Clear(Gecko::SettingsSection& Section) { GS::Section_Clear(&Section); }
+	bool GetBool(Gecko::SettingsSection& Section, const std::string& Key, bool Default) { return GS::Section_GetBool(Key, Default, &Section); }
+	int32_t GetInt(Gecko::SettingsSection& Section, const std::string& Key, int32_t Default) { return GS::Section_GetInt(Key, Default, &Section); }
+	float GetFloat(Gecko::SettingsSection& Section, const std::string& Key, float Default) { return GS::Section_GetFloat(Key, Default, &Section); }
+	std::string GetString(Gecko::SettingsSection& Section, const std::string& Key, const std::string& Default) { return GS::Section_GetString(Key, Default, &Section); }
+	void SetBool(Gecko::SettingsSection& Section, const std::string& Key, bool Value) { GS::Section_SetBool(Key, Value, &Section); }
+	void SetInt(Gecko::SettingsSection& Section, const std::string& Key, int32_t Value) { GS::Section_SetInt(Key, Value, &Section); }
+	void SetFloat(Gecko::SettingsSection& Section, const std::string& Key, float Value) { GS::Section_SetFloat(Key, Value, &Section); }
+	void SetString(Gecko::SettingsSection& Section, const std::string& Key, const std::string& Value) { GS::Section_SetString(Key, Value, &Section); }
+	std::vector<std::string> GetKeys(Gecko::SettingsSection& Section) { return Section.Keys(); }
 }

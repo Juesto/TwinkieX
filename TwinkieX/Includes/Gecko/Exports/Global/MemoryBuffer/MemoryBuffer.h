@@ -1,5 +1,6 @@
 #pragma once
 #include "pch.h"
+#include <Gecko/LiveCount.h>
 
 namespace Gecko::Exports::Global
 {
@@ -13,7 +14,7 @@ enum class SeekingDirection : int32_t
 	Backwards = -1
 };
 
-class MemoryBuffer
+class MemoryBuffer : public Gecko::LiveCount<MemoryBuffer>
 {
 	uint8_t* Data = nullptr;
 	size_t Size = 0;

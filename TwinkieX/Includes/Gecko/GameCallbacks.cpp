@@ -1,7 +1,9 @@
 #include "pch.h"
 #include "GameCallbacks.h"
 #include "ScriptManager.h"
+#include <Gecko/Exports/Audio/Audio.h>
 #include <Twinkie/Twinkie.h>
+#include <Twinkie/TwinkModules/TwinkModules.h>
 
 namespace Gecko
 {
@@ -26,6 +28,7 @@ namespace Gecko
 		s_SettingsSavedOnExit = true;
 		LoggertAngelscript.print(LogFormat("Saving the plugin settings before the game exits: {}", Reason));
 		Manager->SaveSettings();
+		Exports::Audio::CloseBeforeExit();
 	}
 
 	static bool IsQuitMessage(BOOL Result, const MSG* Msg, UINT Remove)
@@ -141,6 +144,7 @@ namespace Gecko
 			s_RunContextActive[(size_t)Context] = true;
 		}
 		Manager->RunContextTick(Context);
+		TwinkModules::RunContextTick(Context);
 	}
 
 	static void NodLoaded(int32_t Result, CMwNod** Out)
@@ -149,7 +153,9 @@ namespace Gecko
 		if (!Result or !Out or !*Out or !IsOnScriptThread(Manager)) return;
 
 		CMwClassInfo* Info = (*Out)->MwGetClassInfo();
-		if (Info) Manager->InvokeLoadCallbacks(*Out, Info->ClassID);
+		if (not Info) return;
+		Manager->InvokeLoadCallbacks(*Out, Info->ClassID);
+		TwinkModules::NodLoaded(*Out, Info->ClassID);
 	}
 
 #ifdef X64
@@ -170,7 +176,9 @@ namespace Gecko
 	static void SimulationStepCallback(void*)
 	{
 		ScriptManager* Manager = TheScriptManager;
-		if (IsOnScriptThread(Manager)) Manager->RunAll(CallbackType::SimulationStep);
+		if (not IsOnScriptThread(Manager)) return;
+		Manager->RunAll(CallbackType::SimulationStep);
+		TwinkModules::SimulationStep();
 	}
 
 	static int32_t LoadGbxHook(void* Archive, CMwNod** Out)
@@ -312,11 +320,21 @@ namespace Gecko
 	}
 
 	static void* s_SimulationStepCmd = nullptr;
+	static uintptr_t s_PhysicsStepBuffer = 0;
+
+	static bool PhysicsStepRan()
+	{
+		return !s_PhysicsStepBuffer or ReadAddr(uint32_t, s_PhysicsStepBuffer + O_M_CMWCMDBUFFER_CMDCOUNT) != 0;
+	}
 
 	static void __fastcall SimulationStepCallback(void*)
 	{
 		ScriptManager* Manager = TheScriptManager;
-		if (IsOnScriptThread(Manager)) Manager->RunAll(CallbackType::SimulationStep);
+		if (IsOnScriptThread(Manager) and PhysicsStepRan())
+		{
+			Manager->RunAll(CallbackType::SimulationStep);
+			TwinkModules::SimulationStep();
+		}
 	}
 
 	static uintptr_t FindSimBuffer(uint32_t Buffer)
@@ -347,6 +365,13 @@ namespace Gecko
 		LoggertAngelscript.verbose(LogFormat("Simulation queue {:#x} is at {:#x} with {} groups", O_CMDBUFFER_SIM_SIMULATIONSTEP, SimBuffer, Groups));
 		if (Groups > 1) LoggertAngelscript.warn(LogFormat("The simulation queue has {} groups, so SimulationStep only runs on one simulation step out of {}", Groups, Groups));
 
+		if (O_M_CMWCMDBUFFER_CMDCOUNT)
+		{
+			s_PhysicsStepBuffer = FindSimBuffer(O_CMDBUFFER_SIM_HMSZONEDYNAMIC);
+			if (s_PhysicsStepBuffer) LoggertAngelscript.verbose(LogFormat("The game runs the simulation queues outside of races, so SimulationStep only runs when queue {:#x} at {:#x} has a physics step", O_CMDBUFFER_SIM_HMSZONEDYNAMIC, s_PhysicsStepBuffer));
+			else LoggertAngelscript.warn(LogFormat("Couldn't find simulation queue {:#x}, so SimulationStep also runs outside of races", O_CMDBUFFER_SIM_HMSZONEDYNAMIC));
+		}
+
 		s_SimulationStepCmd = CreateGameCmd(&SimulationStepCallback, nullptr, O_CMDBUFFER_SIM_SIMULATIONSTEP);
 		if (s_SimulationStepCmd) LoggertAngelscript.print(LogFormat("SimulationStep runs after the dynamic zone step in queue {:#x}, command at {:#x}", O_CMDBUFFER_SIM_HMSZONEDYNAMIC, (uintptr_t)s_SimulationStepCmd));
 		else LoggertAngelscript.warn(u8"Couldn't create the game command for SimulationStep, so it won't be called");
@@ -354,6 +379,7 @@ namespace Gecko
 
 	static void UninstallSimulationStep()
 	{
+		s_PhysicsStepBuffer = 0;
 		if (!s_SimulationStepCmd) return;
 		DestroyGameCmd(s_SimulationStepCmd);
 		s_SimulationStepCmd = nullptr;

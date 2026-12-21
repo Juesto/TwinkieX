@@ -12,9 +12,15 @@ namespace Gecko::Exports::ImGui
 
 	void RegisterWidgets(asIScriptEngine* Engine);
 
+	enum class UiItem { None, Window, Group, FormattingGroup, StyleColor, StyleVar, ID, Font, FontNull, MenuBar, Menu, Tree, Tooltip, Popup, Combo, Child, TabBar, TabItem, Table, ListBox, TextWrap, ItemWidth, Disabled, Plot, PlotColormap };
+	using UiEnd = void(*)();
+	void PushItem(UiItem Type, UiEnd End);
+	bool PopItem(UiItem Type, UiItem Alternative = UiItem::None);
+	bool PopItems(UiItem Type, int Count, const char* What);
+
 	void CaptureStackBase();
-	const ImGuiErrorRecoveryState& StackBase();
-	bool InStackBaseWindow();
+	bool RecoverStack();
 	void UiError(const char* Message);
-	bool CanPop(int Size, int Base, int Count, const char* What);
+
+	bool IsGameUiVisible();
 }

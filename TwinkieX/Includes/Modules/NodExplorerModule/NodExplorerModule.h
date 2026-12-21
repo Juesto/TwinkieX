@@ -3,6 +3,7 @@
 #include <string>
 #include <map>
 #include <functional>
+#include <optional>
 
 constexpr bool IsMemberClassAdjacent(CMwMemberInfo* Member);
 namespace Gecko::Exports::Trackmania 
@@ -40,6 +41,9 @@ struct PopupMemberInfo
 
 	// When the member is CLASS-adjacent, this value is non-null and it will be the member itself
 	CMwNod* MemberNodItself = 0;
+
+	bool IsString = false;
+	std::string StringValue;
 
 	PopupMemberInfo() = delete;
 	PopupMemberInfo(PopupMemberInfo&) = delete;
@@ -80,6 +84,7 @@ class NodExplorerModule : public IModule
 {
 	// Window visible
 	bool Visible = false;
+	bool EditReadOnly = false;
 	
 	// Last right-clicked nod's info
 	PopupNodInfo* NodInfo = nullptr;
@@ -128,6 +133,10 @@ public:
 	void RenderNodInfoClassInfo(CMwClassInfo* ClassInfo);
 	void RenderNodInfoMemberInfo();
 	void RenderProcCall(CMwNod* Nod, CMwMemberInfoProc* Proc, const std::vector<CMwMemberInfoProc::Param>& Params);
+	void RenderArrayValue(CMwMemberInfo::EType Type, uint8_t* Element, const std::string& Label, bool ReadOnly);
+	void RenderValueArray(CMwMemberInfo::EType Type, uint8_t* Ptr, uint32_t Count, uint32_t Stride, const std::string& ElementName, bool ReadOnly);
+	std::optional<std::string> FormatValue(CMwMemberInfo::EType Type, const uint8_t* Value, CMwMemberInfo* MemberInfo);
+	bool RenderReadOnlyMember(CMwNod* Nod, CMwMemberInfo* MemberInfo, const std::string& FancyMemberName, const std::string& NodName, CMwClassInfo* ClassInfo, bool IsNodImpersistent, bool& IgnoreRightClicks);
 
 	void SetMemberInfoPopup(CMwMemberInfo* MemberInfo, const std::string NodName, CMwNod* Nod, CMwClassInfo* ClassInfo, bool IsNodImpersistent = false);
 	void SetClassInfoPopup(CMwClassInfo* ClassInfo, const std::string NodName, CMwNod* Nod, bool IsNodImpersistent = false);

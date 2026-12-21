@@ -6,6 +6,7 @@
 #include <Twinkie/Twinkie.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
 #include <Modules/NodExplorerModule/NodExplorerModule.h>
+#include <ModuleApi/Reflection.h>
 
 namespace Gecko::Exports::Reflection
 {
@@ -67,12 +68,26 @@ namespace Gecko::Exports::Reflection
 	as      string get_NameDescriptive() const
 	being   method
 	of      MwMemberInfo
-	declare partial
-	reason  The games have no descriptive member names, so this is the member's name
+	declare full
 	since   v1.0.0
 	!CompatMeta
 	*/
-	REFLECTION_METHOD("MwMemberInfo", "string get_NameDescriptive() const property", asFUNCTION(Reflection_MwMemberInfo_get_Name), asCALL_CDECL_OBJFIRST);
+	static std::string Reflection_MwMemberInfo_get_NameDescriptive(CMwMemberInfo* Member)
+	{
+#ifdef X86
+		if (!IsGame(EGame::TrackmaniaUnited))
+		{
+			auto Descriptive = (uintptr_t)Member->MemberFlags2;
+			if (Descriptive and TwinkTrackmania::IsReadable(Descriptive, 1))
+			{
+				std::string_view Text((const char*)Descriptive, strnlen((const char*)Descriptive, 256));
+				if (!Text.empty() and Text.size() < 256 and TwinkTrackmania::IsReadable(Descriptive, Text.size() + 1)) return std::string(Text);
+			}
+		}
+#endif
+		return Reflection_MwMemberInfo_get_Name(Member);
+	}
+	REFLECTION_METHOD("MwMemberInfo", "string get_NameDescriptive() const property", asFUNCTION(Reflection_MwMemberInfo_get_NameDescriptive), asCALL_CDECL_OBJFIRST);
 
 	// MwClassInfo
 
@@ -122,8 +137,8 @@ namespace Gecko::Exports::Reflection
 	as      string get_UserName() const
 	being   method
 	of      MwClassInfo
-	declare partial
-	reason  The games have no user-facing class names, so this is the class's name
+	declare deleted
+	reason  No game has user-facing class names: classes are registered with only their C++ name, so this is the class's name
 	since   v1.0.0
 	!CompatMeta
 	*/
@@ -144,6 +159,18 @@ namespace Gecko::Exports::Reflection
 	REFLECTION_PROP("MwClassInfo", "const uint Size", asOFFSET(CMwClassInfo, Size));
 #endif
 
+	static CMwMemberInfo* FindMember(CMwClassInfo* ClassInfo, const std::string& Name)
+	{
+		for (CMwClassInfo* Class = ClassInfo; Class; Class = Class->ParentClassInfo)
+		{
+			for (auto& Member : *Class)
+			{
+				if (Member->GetName() == Name) return Member;
+			}
+		}
+		return nullptr;
+	}
+
 	/*
 	!CompatMeta
 	for     Reflection
@@ -158,19 +185,17 @@ namespace Gecko::Exports::Reflection
 	{
 		CMwClassInfo* ClassInfo = (CMwClassInfo*)Script->GetObject();
 		const std::string& Name = *(const std::string*)Script->GetArgObject(0);
-
-		for (auto& Member : *ClassInfo)
-		{
-			if (Member->GetName() == Name)
-			{
-				Script->SetReturnAddress(Member);
-				return;
-			}
-		}
-
-		Script->SetReturnAddress(nullptr);
+		Script->SetReturnAddress(FindMember(ClassInfo, Name));
 	}
 	REFLECTION_METHOD("MwClassInfo", "const MwMemberInfo@ GetMember(const string&in name) const", asFUNCTION(Reflection_MwClassInfo_GetMember), asCALL_GENERIC);
+
+	static std::vector<CMwMemberInfo*> MembersOf(CMwClassInfo* ClassInfo)
+	{
+		std::vector<CMwMemberInfo*> Members;
+		if (!ClassInfo->GetMembers()) return Members;
+		for (auto& Member : *ClassInfo) Members.push_back(Member);
+		return Members;
+	}
 
 	/*
 	!CompatMeta
@@ -187,25 +212,20 @@ namespace Gecko::Exports::Reflection
 		asIScriptEngine* Engine = Script->GetEngine();
 		CMwClassInfo* ClassInfo = (CMwClassInfo*)Script->GetObject();
 
-		if (!ClassInfo->GetMembers())
-		{
-			Script->SetReturnObject(nullptr);
-			return;
-		}
-
 		asIScriptFunction* Function = Script->GetFunction();
 
 		asITypeInfo* ArrayType = Engine->GetTypeInfoById(Function->GetReturnTypeId());
 
-		CScriptArray* Array = CScriptArray::Create(ArrayType, ClassInfo->GetMembersAmount());
+		std::vector<CMwMemberInfo*> Members = MembersOf(ClassInfo);
+		CScriptArray* Array = CScriptArray::Create(ArrayType, (asUINT)Members.size());
 
-		uint32_t Idx = 0;
-		for (auto& Member : *ClassInfo)
+		for (asUINT Idx = 0; Idx < (asUINT)Members.size(); Idx++)
 		{
-			Array->SetValue(Idx++, &Member);
+			Array->SetValue(Idx, &Members[Idx]);
 		}
 
 		Script->SetReturnObject(Array);
+		Array->Release();
 	}
 	REFLECTION_METHOD("MwClassInfo", "const MwMemberInfo@[]@ get_Members() const property", asFUNCTION(Reflection_MwClassInfo_get_Members), asCALL_GENERIC);
 
@@ -272,7 +292,7 @@ namespace Gecko::Exports::Reflection
 	{
 		return ClassIDToInfo[id];
 	}
-	REFLECTION_FN("MwClassInfo@ GetType(uint id)", Reflection_GetType_ById);
+	REFLECTION_FN("const MwClassInfo@ GetType(uint id)", Reflection_GetType_ById);
 
 	/*
 	!CompatMeta
@@ -288,7 +308,7 @@ namespace Gecko::Exports::Reflection
 	{
 		return ClassNameToInfo[name];
 	}
-	REFLECTION_FN("MwClassInfo@ GetType(const string&in name)", Reflection_GetType_ByName);
+	REFLECTION_FN("const MwClassInfo@ GetType(const string&in name)", Reflection_GetType_ByName);
 
 	/*
 	!CompatMeta
@@ -302,9 +322,9 @@ namespace Gecko::Exports::Reflection
 	*/
 	CMwClassInfo* Reflection_TypeOf(CMwNod* nod)
 	{
-		return nod->MwGetClassInfo();
+		return nod ? nod->MwGetClassInfo() : nullptr;
 	}
-	REFLECTION_FN("MwClassInfo@ TypeOf(CMwNod@ nod)", Reflection_TypeOf);
+	REFLECTION_FN("const MwClassInfo@ TypeOf(CMwNod@ nod)", Reflection_TypeOf);
 
 	/*
 	!CompatMeta
@@ -318,15 +338,15 @@ namespace Gecko::Exports::Reflection
 	*/
 	int Reflection_GetRefCount(CMwNod* nod)
 	{
-		return nod->ReferenceCount;
+		return nod ? ReadAddr(int32_t, (uintptr_t)nod + O_M_CMWNOD_REFCOUNT) : 0;
 	}
 	REFLECTION_FN("int GetRefCount(CMwNod@ nod)", Reflection_GetRefCount);
 
 	/*
 	!CompatMeta
 	for     Global
-	with    void ExploreNod(const ?&in)
-	with    void ExploreNod(const string&in name, const ?&in)
+	with    void ExploreNod(CMwNod@)
+	with    void ExploreNod(const string&in name, CMwNod@)
 	with    void ExploreNod(const string&in name, const ?&in, const Reflection::MwClassInfo@ classInfo)
 	being   function
 	declare full
@@ -341,6 +361,13 @@ namespace Gecko::Exports::Reflection
 			if (Module and std::string_view(Module->ID) == "NodExplorerModule") return static_cast<NodExplorerModule*>(Module);
 		}
 		return nullptr;
+	}
+
+	static void ExploreObject(const std::string& TabName, CMwNod* Object, CMwClassInfo* ClassInfo)
+	{
+		NodExplorerModule* Explorer = FindNodExplorer();
+		if (not Explorer) return;
+		Explorer->Explore(TabName, Object, ClassInfo);
 	}
 
 	static void Explore(const std::string* Name, void* Ref, int TypeId, CMwClassInfo* ClassInfo)
@@ -360,10 +387,8 @@ namespace Gecko::Exports::Reflection
 			return;
 		}
 
-		NodExplorerModule* Explorer = FindNodExplorer();
-		if (not Explorer) return;
 		std::string TabName = Name ? *Name : Type ? Type->GetName() : "Nod";
-		Explorer->Explore(TabName, (CMwNod*)Object, ClassInfo);
+		ExploreObject(TabName, (CMwNod*)Object, ClassInfo);
 	}
 
 	static void ExploreNod(void* Ref, int TypeId) { Explore(nullptr, Ref, TypeId, nullptr); }
@@ -392,5 +417,81 @@ namespace Gecko::Exports::Reflection
 		Engine->SetDefaultNamespace("");
 
 		RegisterAll(Engine, s_Exports);
+	}
+}
+
+namespace TwinkieX::Reflection
+{
+	namespace GR = Gecko::Exports::Reflection;
+
+	uint32_t GetID(MwMemberInfo* Member) { return Member ? Member->MemberID : 0; }
+	uint16_t GetOffset(MwMemberInfo* Member) { return Member ? (uint16_t)Member->MemberOffset : (uint16_t)0; }
+	std::string GetName(MwMemberInfo* Member) { return Member ? GR::Reflection_MwMemberInfo_get_Name(Member) : std::string(); }
+	std::string GetNameDescriptive(MwMemberInfo* Member) { return Member ? GR::Reflection_MwMemberInfo_get_NameDescriptive(Member) : std::string(); }
+
+	uint32_t GetID(MwClassInfo* Class) { return Class ? Class->ClassID : 0; }
+	MwClassInfo* GetBaseType(MwClassInfo* Class) { return Class ? Class->ParentClassInfo : nullptr; }
+	std::string GetName(MwClassInfo* Class) { return Class ? Class->GetName() : std::string(); }
+
+	uint32_t GetSize([[maybe_unused]] MwClassInfo* Class)
+	{
+#ifdef X64
+		return Class ? Class->Size : 0;
+#else
+		return 0;
+#endif
+	}
+
+	MwMemberInfo* GetMember(MwClassInfo* Class, const std::string& Name) { return Class ? GR::FindMember(Class, Name) : nullptr; }
+	std::vector<MwMemberInfo*> GetMembers(MwClassInfo* Class) { return Class ? GR::MembersOf(Class) : std::vector<MwMemberInfo*>(); }
+
+	std::string GetFileExtension([[maybe_unused]] MwClassInfo* Class)
+	{
+#ifdef X64
+		return Class ? GR::Reflection_MwClassInfo_get_FileExtension(Class) : std::string();
+#else
+		return std::string();
+#endif
+	}
+
+	std::string GetDescription([[maybe_unused]] MwClassInfo* Class)
+	{
+#ifdef X64
+		return Class ? GR::Reflection_MwClassInfo_get_Description(Class) : std::string();
+#else
+		return std::string();
+#endif
+	}
+
+	MwClassInfo* GetType(uint32_t Id)
+	{
+		auto Found = GR::ClassIDToInfo.find(Id);
+		return Found != GR::ClassIDToInfo.end() ? Found->second : nullptr;
+	}
+
+	MwClassInfo* GetType(const std::string& Name)
+	{
+		auto Found = GR::ClassNameToInfo.find(Name);
+		return Found != GR::ClassNameToInfo.end() ? Found->second : nullptr;
+	}
+
+	MwClassInfo* TypeOf(CMwNod* Nod) { return GR::Reflection_TypeOf(Nod); }
+	int32_t GetRefCount(CMwNod* Nod) { return GR::Reflection_GetRefCount(Nod); }
+
+	void ExploreNod(CMwNod* Nod)
+	{
+		if (not Nod) return;
+		MwClassInfo* Class = TypeOf(Nod);
+		GR::ExploreObject(Class ? Class->GetName() : std::string("Nod"), Nod, nullptr);
+	}
+
+	void ExploreNod(const std::string& Name, CMwNod* Nod)
+	{
+		if (Nod) GR::ExploreObject(Name, Nod, nullptr);
+	}
+
+	void ExploreNod(const std::string& Name, void* Object, MwClassInfo* ClassInfo)
+	{
+		if (Object and ClassInfo) GR::ExploreObject(Name, (CMwNod*)Object, ClassInfo);
 	}
 }

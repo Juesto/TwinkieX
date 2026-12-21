@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <Gecko/LiveCount.h>
 #include "ExportNvg.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Math/Math.h>
@@ -7,6 +8,7 @@
 #include <Twinkie/TwinkNvg/TwinkNvg.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
 #include <fstream>
+#include <Utils/Folders.h>
 
 namespace Gecko::Exports::Nvg
 {
@@ -40,7 +42,7 @@ namespace Gecko::Exports::Nvg
 		std::filesystem::path Relative = std::filesystem::path((const char8_t*)Filename.c_str()).lexically_normal();
 		std::string Key;
 		if (Gecko::ReadScriptFile(Relative, Out, &Key) and not Key.empty()) return true;
-		return TwinkUiState::UiMgr and ReadFile(TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts" / Relative, Out);
+		return TwinkUiState::UiMgr and ReadFile(Folders::Ensure(TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts") / Relative, Out);
 	}
 
 	struct FontEntry
@@ -70,7 +72,7 @@ namespace Gecko::Exports::Nvg
 		IconsFont = -1;
 
 		std::vector<uint8_t> Data;
-		if (TwinkUiState::UiMgr and ReadFile(TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts\\ManiaIcons.ttf", Data))
+		if (TwinkUiState::UiMgr and ReadFile(Folders::Ensure(TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts") / L"ManiaIcons.ttf", Data))
 		{
 			IconsFont = AddFont("ManiaIcons", std::move(Data));
 		}
@@ -124,7 +126,7 @@ namespace Gecko::Exports::Nvg
 
 	static NVGcolor Color(const vec4& C) { return nvgRGBAf(C.x, C.y, C.z, C.w); }
 
-	class NvgTexture
+	class NvgTexture : public LiveCount<NvgTexture>
 	{
 		std::vector<uint8_t> Data;
 		int Flags = 0;
@@ -546,6 +548,11 @@ namespace Gecko::Exports::Nvg
 		for (auto& [ValueName, Value] : Values) Engine->RegisterEnumValue(Name, ValueName, Value);
 	}
 
+	int64_t LiveTextureCount()
+	{
+		return NvgTexture::Live();
+	}
+
 	void Registrar(asIScriptEngine* Engine)
 	{
 		Engine->SetDefaultNamespace("nvg");
@@ -621,6 +628,17 @@ namespace Gecko::Exports::Nvg
 		});
 
 		Engine->RegisterObjectType("Texture", 0, asOBJ_REF);
+		/*
+		!CompatMeta
+		for     nvg
+		with    void $beh5()
+		with    void $beh6()
+		being   behavior
+		of      Texture
+		declare full
+		since   v1.0.0
+		!CompatMeta
+		*/
 		Engine->RegisterObjectBehaviour("Texture", asBEHAVE_ADDREF, "void f()", asMETHOD(NvgTexture, AddRef), asCALL_THISCALL);
 		Engine->RegisterObjectBehaviour("Texture", asBEHAVE_RELEASE, "void f()", asMETHOD(NvgTexture, RemoveRef), asCALL_THISCALL);
 		Engine->RegisterObjectType("Paint", sizeof(NVGpaint), asOBJ_VALUE | asOBJ_POD | asGetTypeTraits<NVGpaint>());

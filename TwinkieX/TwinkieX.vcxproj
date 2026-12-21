@@ -302,7 +302,6 @@
     <ClInclude Include="Includes\DiscordGameSDK\application_manager.h" />
     <ClInclude Include="Includes\DiscordGameSDK\core.h" />
     <ClInclude Include="Includes\DiscordGameSDK\discord.h" />
-    <ClInclude Include="Includes\DiscordGameSDK\DiscordStuff.h" />
     <ClInclude Include="Includes\DiscordGameSDK\event.h" />
     <ClInclude Include="Includes\DiscordGameSDK\ffi.h" />
     <ClInclude Include="Includes\DiscordGameSDK\image_manager.h" />
@@ -310,7 +309,6 @@
     <ClInclude Include="Includes\DiscordGameSDK\network_manager.h" />
     <ClInclude Include="Includes\DiscordGameSDK\overlay_manager.h" />
     <ClInclude Include="Includes\DiscordGameSDK\relationship_manager.h" />
-    <ClInclude Include="Includes\DiscordGameSDK\SECRETS.h" />
     <ClInclude Include="Includes\DiscordGameSDK\storage_manager.h" />
     <ClInclude Include="Includes\DiscordGameSDK\store_manager.h" />
     <ClInclude Include="Includes\DiscordGameSDK\types.h" />
@@ -368,6 +366,7 @@
     <ClInclude Include="Includes\nanovg\src\D3D11PixelShaderAA.h" />
     <ClInclude Include="Includes\nanovg\src\D3D11VertexShader.h" />
     <ClInclude Include="Includes\nanovg\src\D3D9PixelShader.h" />
+    <ClInclude Include="Includes\sqlite\sqlite3.h" />
     <ClInclude Include="Includes\nanovg\src\D3D9PixelShaderAA.h" />
     <ClInclude Include="Includes\nanovg\src\D3D9VertexShader.h" />
     <ClInclude Include="Includes\nanovg\src\fontstash.h" />
@@ -391,7 +390,16 @@
     <ClInclude Include="Includes\TMText\ImGuiTMText.h" />
     <ClInclude Include="Includes\TMText\TMText.h" />
     <ClInclude Include="Includes\Trackmania\TMTypes.h" />
-    <ClInclude Include="Includes\Twinkie\TwinkDiscordRP\TwinkDiscordRP.h" />
+    <ClInclude Include="Includes/Modules/FidExplorerModule/FidExplorerModule.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Fids/Fids.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Import/Import.h" />
+    <ClInclude Include="Includes/Gecko/Exports/SQLite/SQLite.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Net/Socket.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Xml/Xml.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Tests/Tests.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Audio/Audio.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Audio/AudioDecode.h" />
+    <ClInclude Include="Includes/Gecko/Exports/Discord/Discord.h" />
     <ClInclude Include="Includes\Gecko\Exports\Extras\ExportExtras.h" />
     <ClInclude Include="Includes\Gecko\Exports\Json\ExportJson.h" />
     <ClInclude Include="Includes\Twinkie\TwinkNotifications\TwinkNotifications.h" />
@@ -404,6 +412,32 @@
     <ClInclude Include="Includes\Twinkie\TwinkLogs\TwinkLoggert\TwinkLoggert.h" />
     <ClInclude Include="Includes\Twinkie\TwinkLogs\TwinkLogs.h" />
     <ClInclude Include="Includes\Twinkie\TwinkUi\TwinkUi.h" />
+    <ClInclude Include="Includes\Twinkie\TwinkSettings\TwinkSettings.h" />
+    <ClInclude Include="Includes\ModuleApi\SettingsSection.h" />
+    <ClInclude Include="Includes\ModuleApi\Text.h" />
+    <ClInclude Include="Includes\ModuleApi\Extras.h" />
+    <ClInclude Include="Includes\ModuleApi\Time.h" />
+    <ClInclude Include="Includes\ModuleApi\Json.h" />
+    <ClInclude Include="Includes\ModuleApi\Net.h" />
+    <ClInclude Include="Includes\ModuleApi\IO.h" />
+    <ClInclude Include="Includes\ModuleApi\Audio.h" />
+    <ClInclude Include="Includes\ModuleApi\Discord.h" />
+    <ClInclude Include="Includes\ModuleApi\UI.h" />
+    <ClInclude Include="Includes\ModuleApi\Reflection.h" />
+    <ClInclude Include="Includes\ModuleApi\Dev.h" />
+    <ClInclude Include="Includes\ModuleApi\SettingsApi.h" />
+    <ClInclude Include="Includes\ModuleApi\Import.h" />
+    <ClInclude Include="Includes\ModuleApi\Fids.h" />
+    <ClInclude Include="Includes\ModuleApi\Trackmania.h" />
+    <ClInclude Include="Includes\ModuleApi\Global.h" />
+    <ClInclude Include="Includes\ModuleApi\XML.h" />
+    <ClInclude Include="Includes\ModuleApi\SQLite.h" />
+    <ClInclude Include="Includes\ModuleApi\Meta.h" />
+    <ClInclude Include="Includes\ModuleApi\Settings.h" />
+    <ClInclude Include="Includes\ModuleApi\Coroutines.h" />
+    <ClInclude Include="Includes\Twinkie\TwinkModules\TwinkModules.h" />
+    <ClInclude Include="Includes\Twinkie\TwinkMenus\TwinkMenus.h" />
+    <ClInclude Include="Includes\Gecko\LiveCount.h" />
     <ClInclude Include="Includes\Twinkie\TwinkNvg\TwinkNvg.h" />
     <ClInclude Include="Includes\Utils\Arch.h" />
     <ClInclude Include="Includes\framework.h" />
@@ -411,6 +445,7 @@
     <ClInclude Include="Includes\Veridian\Veridian.h" />
     <ClInclude Include="Includes\Version.h" />
     <ClInclude Include="Includes\pch.h" />
+    <ClInclude Include="Includes\Utils\Folders.h" />
     <ClInclude Include="Includes\Utils\Offsets.h" />
     <ClInclude Include="Includes\Twinkie\Twinkie.h" />
     <ClInclude Include="Includes\Twinkie\TwinkTrackmania\TwinkTrackmania.h" />
@@ -473,7 +508,6 @@
     <ClCompile Include="Includes\DiscordGameSDK\activity_manager.cpp" />
     <ClCompile Include="Includes\DiscordGameSDK\application_manager.cpp" />
     <ClCompile Include="Includes\DiscordGameSDK\core.cpp" />
-    <ClCompile Include="Includes\DiscordGameSDK\DiscordStuff.cpp" />
     <ClCompile Include="Includes\DiscordGameSDK\image_manager.cpp" />
     <ClCompile Include="Includes\DiscordGameSDK\lobby_manager.cpp" />
     <ClCompile Include="Includes\DiscordGameSDK\network_manager.cpp" />
@@ -492,6 +526,16 @@
     <ClCompile Include="Includes\Gecko\Exports\Math\Math.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\Icons\Icons.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\imgui\ExportImguiEnums.cpp" />
+    <ClCompile Include="Includes/Modules/FidExplorerModule/FidExplorerModule.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Fids/Fids.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Import/Import.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/SQLite/SQLite.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Net/Socket.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Xml/Xml.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Tests/Tests.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Audio/Audio.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Audio/AudioDecode.cpp" />
+    <ClCompile Include="Includes/Gecko/Exports/Discord/Discord.cpp" />
     <ClCompile Include="Includes/Gecko/Exports/Dev/ProcIntercept.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\Extras\ExportExtras.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\Json\ExportJson.cpp" />
@@ -594,6 +638,13 @@
       <TreatWarningAsError>false</TreatWarningAsError>
       <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="Includes\sqlite\sqlite3.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <SDLCheck>false</SDLCheck>
+      <PreprocessorDefinitions>SQLITE_OMIT_LOAD_EXTENSION;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+    </ClCompile>
     <ClCompile Include="Includes\Resources\ResourceLoader.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\imgui\Texture\Texture.cpp" />
     <ClCompile Include="Includes\Gecko\Exports\imgui\Font\Font.cpp" />
@@ -623,13 +674,15 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="Trackmania\TMTypes.cpp" />
-    <ClCompile Include="Twinkie\TwinkDiscordRP\TwinkDiscordRP.cpp" />
     <ClCompile Include="Twinkie\TwinkNotifications\TwinkNotifications.cpp" />
     <ClCompile Include="Twinkie\Twinkie.cpp" />
     <ClCompile Include="Twinkie\TwinkIo\TwinkIo.cpp" />
     <ClCompile Include="Twinkie\TwinkLogs\TwinkLogs.cpp" />
     <ClCompile Include="Twinkie\TwinkTrackmania\TwinkTrackmania.cpp" />
     <ClCompile Include="Twinkie\TwinkUi\TwinkUi.cpp" />
+    <ClCompile Include="Twinkie\TwinkSettings\TwinkSettings.cpp" />
+    <ClCompile Include="Twinkie\TwinkModules\TwinkModules.cpp" />
+    <ClCompile Include="Twinkie\TwinkMenus\TwinkMenus.cpp" />
     <ClCompile Include="Twinkie\TwinkNvg\TwinkNvg.cpp" />
   </ItemGroup>
   <ItemGroup>

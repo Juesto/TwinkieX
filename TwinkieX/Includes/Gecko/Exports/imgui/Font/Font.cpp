@@ -5,6 +5,7 @@
 #include <Twinkie/TwinkUi/TwinkUi.h>
 #include <fstream>
 #include <map>
+#include <Utils/Folders.h>
 
 struct AtlasFont
 {
@@ -12,6 +13,13 @@ struct AtlasFont
 	std::vector<ImWchar> GlyphRanges;
 };
 static std::map<std::string, AtlasFont> AtlasFonts;
+
+std::vector<std::string> ListScriptFonts()
+{
+	std::vector<std::string> Names;
+	for (const auto& [Name, Font] : AtlasFonts) Names.push_back(Name);
+	return Names;
+}
 
 ScriptFont::ScriptFont(std::string pKey, std::vector<uint8_t> pData, float pSize, std::vector<ImWchar> pGlyphRanges)
 	: Key(std::move(pKey)), Data(std::move(pData)), GlyphRanges(std::move(pGlyphRanges)), Size(pSize)
@@ -57,7 +65,7 @@ static bool ReadFromFontsFolder(const std::filesystem::path& Relative, std::vect
 {
 	if (not TwinkUiState::UiMgr) return false;
 
-	std::filesystem::path Path = TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts" / Relative;
+	std::filesystem::path Path = Folders::Ensure(TwinkUiState::UiMgr->DocumentsFolderPath / L"TwinkieX\\Fonts") / Relative;
 	if (not ReadFile(Path, Data)) return false;
 
 	Key = (const char*)Path.u8string().c_str();

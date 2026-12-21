@@ -1,4 +1,5 @@
 #pragma once
+#include <Gecko/LiveCount.h>
 #include "pch.h"
 
 namespace Gecko::Exports
@@ -16,7 +17,7 @@ using TextureResource = ID3D11ShaderResourceView*;
 using TextureResource = IDirect3DTexture9*;
 #endif
 
-class Texture
+class Texture : public Gecko::LiveCount<Texture>
 {
 	TextureResource InternalTexture = nullptr;
 	size_t Width = 0, Height = 0;

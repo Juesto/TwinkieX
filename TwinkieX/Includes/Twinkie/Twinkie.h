@@ -6,10 +6,9 @@
 // Class definition for TwinkUi, used in (this->UiMgr).
 #include <Twinkie/TwinkUi/TwinkUi.h>
 
-// Class definition for TwinkDiscordRP, the Discord Rich Presence manager, used in (this->DiscordMgr).
-
 // The Veridian settings manager
 #include <Veridian/Veridian.h>
+#include <Twinkie/TwinkSettings/TwinkSettings.h>
 
 // The Win32/DX9/DX11 implementations for ImGui
 #include <imgui/imgui_impl_win32.h>
@@ -36,6 +35,10 @@ public:
 
 	MH_STATUS MinHookStatus = MH_UNKNOWN;
 
+	int64_t PreferredTextEditor = 0;
+
+	TwinkOptions Options;
+
 	// Behaviors
 
 	// Ctor
@@ -47,6 +50,7 @@ public:
 
 	// Updates all children
 	void Update();
+	void AddPlugins();
 
 	static void LoadModuleArchive(const std::filesystem::path& ArchivePath);
 };
