@@ -8,8 +8,6 @@ namespace ImGui
 	{
 		using namespace TrackmaniaText;
 
-		std::string CodeAsValidHex = "";
-
 		switch (Specifier.Type)
 		{
 		case FormatSpecifierType_Bold:
@@ -31,23 +29,21 @@ namespace ImGui
 			this->Wide = !this->Wide;
 			break;
 		case FormatSpecifierType_Color:
-			this->Color = 0;
-
-			for (size_t CharIdx = Specifier.Code.length(); CharIdx != 0; CharIdx--)
+		{
+			uint32_t Channels[3] = {};
+			for (size_t Channel = 0; Channel < 3; Channel++)
 			{
-				char Char = Specifier.Code[CharIdx - 1];
-
-				if (Char == '$') continue;
-				if (not (TrackmaniaText_IsHexadecimal(Char)))
-				{
-					CodeAsValidHex += '0';
-				}
-				else CodeAsValidHex = CodeAsValidHex + Char + Char;
+				size_t CharIdx = Channel + 1;
+				char Char = CharIdx < Specifier.Code.length() ? Specifier.Code[CharIdx] : '0';
+				uint32_t Nibble = 0;
+				if (Char >= '0' and Char <= '9') Nibble = (uint32_t)(Char - '0');
+				else if (Char >= 'a' and Char <= 'f') Nibble = (uint32_t)(Char - 'a' + 10);
+				else if (Char >= 'A' and Char <= 'F') Nibble = (uint32_t)(Char - 'A' + 10);
+				Channels[Channel] = Nibble * 17;
 			}
-
-			this->Color = std::stoul(CodeAsValidHex, nullptr, 16);
-			this->Color = this->Color | 0xFF000000;
+			this->Color = IM_COL32(Channels[0], Channels[1], Channels[2], 255);
 			break;
+		}
 		default:
 			return false;
 		}
@@ -64,7 +60,7 @@ namespace ImGui
 
 		PushStyleColor(ImGuiCol_Text, ColorConvertU32ToFloat4(State.Color));
 
-		Text(String.c_str());
+		TextUnformatted(String.c_str(), String.c_str() + String.length());
 
 		PopStyleColor();
 	}
@@ -86,12 +82,12 @@ namespace ImGui
 		GetFormatGroup() = {};
 	}
 
-    void TextTrackmania(const char* Text)
+    void TextTrackmania(const char* Text, TrackmaniaText::TextSyntax Syntax)
     {
         using namespace TrackmaniaText;
         ImGuiStyle& Style = GetStyle();
 
-        FormatSpecifierSearchResult SearchResult = FindAllFormatSpecifiers(Text);
+        FormatSpecifierSearchResult SearchResult = FindAllFormatSpecifiers(Text, Syntax);
 
         FormatState CurrentState;
         CurrentState.Color = ColorConvertFloat4ToU32(Style.Colors[ImGuiCol_Text]);

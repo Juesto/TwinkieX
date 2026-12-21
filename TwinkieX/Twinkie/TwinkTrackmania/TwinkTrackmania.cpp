@@ -307,6 +307,67 @@ CMwNod* TwinkTrackmania::GetSystemConfig()
 	return IsNodKindOf(Config, "CSystemConfig") ? Config : nullptr;
 }
 
+CMwNod* TwinkTrackmania::GetSystemEngine()
+{
+#ifdef X86
+	static const uintptr_t MainGlobal = [this]
+	{
+		uintptr_t Found = SigScan(O_SIG_MWENGINEMAIN);
+		return Found ? (uintptr_t)ReadAddr(uint32_t, Found + O_SIGOFF_MWENGINEMAIN) : 0;
+	}();
+	uintptr_t Main = MainGlobal and IsReadable(MainGlobal, sizeof(uintptr_t)) ? ReadAddr(uintptr_t, MainGlobal) : 0;
+	uintptr_t EnginesOffset = O_M_MWENGINEMAIN_ENGINES_X86;
+#else
+	uintptr_t Main = ReadAddr(uintptr_t, this->ExeBaseAddr + O_MWENGINEMAIN);
+	uintptr_t EnginesOffset = O_M_MWENGINEMAIN_ENGINES;
+#endif
+	if (!IsReadable(Main + EnginesOffset, sizeof(uintptr_t))) return nullptr;
+	uintptr_t Engines = ReadAddr(uintptr_t, Main + EnginesOffset);
+	uintptr_t Slot = Engines + O_ENGINE_INDEX_SYSTEM * sizeof(uintptr_t);
+	if (!IsReadable(Slot, sizeof(uintptr_t))) return nullptr;
+	auto Engine = ReadAddr(CMwNod*, Slot);
+	return IsNodKindOf(Engine, "CSystemEngine") ? Engine : nullptr;
+}
+
+CMwNod* TwinkTrackmania::GetNodFid(CMwNod* Nod)
+{
+	if (!IsReadable((uintptr_t)Nod + O_M_CMWNOD_FID, sizeof(uintptr_t))) return nullptr;
+	CMwNod* Fid = ReadAddr(CMwNod*, (uintptr_t)Nod + O_M_CMWNOD_FID);
+	return IsNodKindOf(Fid, "CSystemFidFile") ? Fid : nullptr;
+}
+
+CMwNod* TwinkTrackmania::LoadFidNod(CMwNod* Fid)
+{
+	if (!IsNodKindOf(Fid, "CSystemFidFile")) return nullptr;
+	CMwNod* Nod = nullptr;
+#ifdef X86
+	using LoadFn = int32_t(__cdecl*)(CMwNod**, CMwNod*, uint32_t);
+	static const LoadFn Load = [this]() -> LoadFn
+	{
+		auto Inside = (const uint8_t*)SigScan(O_SIG_CSYSTEMARCHIVENOD_LOADNODFROMFID);
+		if (!Inside) return nullptr;
+		for (size_t Back = 0; Back < 0x40; Back++)
+		{
+			const uint8_t* Start = Inside - Back;
+			if (Start[0] == 0x6A and Start[1] == 0xFF and Start[2] == 0x68) return (LoadFn)(uintptr_t)Start;
+		}
+		return nullptr;
+	}();
+	if (!Load or !Load(&Nod, Fid, 7)) return nullptr;
+#else
+	using ArchiveFn = void*(*)(void*);
+	using LoadFn = uint32_t(*)(void*, CMwNod**);
+	alignas(16) uint8_t Archive[O_SIZE_CSYSTEMARCHIVENOD] = {};
+	((ArchiveFn)(this->ExeBaseAddr + O_FN_CSYSTEMARCHIVENOD_CTOR))(Archive);
+	WriteAddr(uint32_t, (uintptr_t)Archive + O_M_CSYSTEMARCHIVENOD_FLAGS, 7);
+	WriteAddr(CMwNod*, (uintptr_t)Archive + O_M_CSYSTEMARCHIVENOD_FID, Fid);
+	uint32_t Loaded = ((LoadFn)(this->ExeBaseAddr + O_FN_CSYSTEMARCHIVENOD_LOADFROMFID))(Archive, &Nod);
+	((ArchiveFn)(this->ExeBaseAddr + O_FN_CSYSTEMARCHIVENOD_DTOR))(Archive);
+	if (!Loaded) return nullptr;
+#endif
+	return IsNodKindOf(Nod, "CMwNod") ? Nod : nullptr;
+}
+
 #ifdef X86
 bool TwinkTrackmania::GetIsIntroOver()
 {
@@ -334,9 +395,9 @@ uintptr_t TwinkTrackmania::GetDirectXSwapChain()
 
 #endif
 
-void TwinkTrackmania::PushToStack(CMwStack* Stack, CMwMemberInfo* MemberInfo)
-{
 #ifdef X86
+static void PushItemToStack(CMwStack* Stack, void* Value, CMwStack::ItemType Type)
+{
 	if (Stack->Size == Stack->Capacity)
 	{
 		uint32_t Capacity = Stack->Capacity ? Stack->Capacity * 2 : 2;
@@ -351,10 +412,22 @@ void TwinkTrackmania::PushToStack(CMwStack* Stack, CMwMemberInfo* MemberInfo)
 	// Like the game, new items go at the start: the game reads from the end of the stack towards the start
 	memmove(Stack->Items + 1, Stack->Items, Stack->Size * sizeof(void*));
 	memmove(Stack->Types + 1, Stack->Types, Stack->Size * sizeof(CMwStack::ItemType));
-	Stack->Items[0] = MemberInfo;
-	Stack->Types[0] = CMwStack::ITEM_MEMBER;
+	Stack->Items[0] = Value;
+	Stack->Types[0] = Type;
 	Stack->Size++;
 	Stack->CurrentPos = (int32_t)Stack->Size - 1;
+}
+
+void TwinkTrackmania::PushToStack(CMwStack* Stack, uint32_t Index)
+{
+	PushItemToStack(Stack, (void*)(uintptr_t)Index, CMwStack::ITEM_INDEX);
+}
+#endif
+
+void TwinkTrackmania::PushToStack(CMwStack* Stack, CMwMemberInfo* MemberInfo)
+{
+#ifdef X86
+	PushItemToStack(Stack, MemberInfo, CMwStack::ITEM_MEMBER);
 #else
 	if (Stack->Size < 2)
 	{

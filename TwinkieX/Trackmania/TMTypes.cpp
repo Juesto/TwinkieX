@@ -156,9 +156,7 @@ CMwClassInfo* CMwMemberInfoClassArray::GetArrayClassInfo() const
 
 const char* CMwMemberInfoClassArray::GetElementNameSingular() const
 {
-	if (IsGame(EGame::TrackmaniaUnited)) return nullptr;
-	if (IsGame(EGame::Trackmania1)) return ((const TM1::CMwMemberInfoClassArray*)this)->ElementNameSingular;
-	return ((const TMO::CMwMemberInfoClassArray*)this)->ElementNameSingular;
+	WITH_GAME_TYPES(return ((const G::CMwMemberInfoClassArray*)this)->ElementNameSingular;)
 }
 
 CMwMemberInfoProc::ProcFn CMwMemberInfoProc::GetMethod() const

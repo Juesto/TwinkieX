@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "ScriptManager.h"
+#include <Twinkie/TwinkModules/TwinkModules.h>
 
 #define CCPP_IMPL
 #include <ccpp.h>
@@ -20,11 +21,21 @@
 #include "Exports/Extras/ExportExtras.h"
 #include "Exports/Nvg/ExportNvg.h"
 #include "Exports/Reflection/Reflection.h"
+#include "Exports/Fids/Fids.h"
+#include "Exports/Import/Import.h"
+#include "Exports/Tests/Tests.h"
+#include "Exports/Xml/Xml.h"
+#include "Exports/Net/Socket.h"
+#include "Exports/SQLite/SQLite.h"
+#include "Exports/Audio/Audio.h"
+#include "Exports/Discord/Discord.h"
 #include "Exports/Net/Net.h"
 #include "Exports/Dev/Dev.h"
 #include "Exports/Meta/Meta.h"
 #include "Exports/Settings/ExportSettings.h"
 #include "GameCallbacks.h"
+#include <Twinkie/TwinkSettings/TwinkSettings.h>
+#include <Utils/Folders.h>
 
 namespace Gecko
 {
@@ -121,7 +132,10 @@ namespace Gecko
 		if (std::chrono::system_clock::now() >= *Timeout)
 		{
 			Ctx->Suspend();
-			TheScriptManager->GetActiveScript()->Enabled = false;
+			Script* Active = TheScriptManager->GetActiveScript();
+			if (!Active) return;
+			Active->Enabled = false;
+			LoggertAngelscript.error(LogFormat("[{}] Disabled: a callback ran past its time limit without yielding", (const char*)Active->Id.c_str()));
 		}
 	}
 
@@ -143,8 +157,10 @@ namespace Gecko
 		auto message = FromStr(std::format("{} ({}, {}) : {} : {}", msg->section, msg->row, msg->col, type, msg->message));
 		if (msg->type == asMSGTYPE_WARNING)
 			LoggertAngelscript.warn (message);
-		else if (msg->type == asMSGTYPE_INFORMATION)
+		else if (msg->type == asMSGTYPE_INFORMATION and TheScriptManager and TheScriptManager->VerboseCompileLog)
 			LoggertAngelscript.print(message);
+		else if (msg->type == asMSGTYPE_INFORMATION)
+			LoggertAngelscript.trace(message);
 		else
 			LoggertAngelscript.error(message);
 	}
@@ -190,6 +206,13 @@ namespace Gecko
 		return Define;
 	}
 
+	static void LogCompiling(const std::u8string& Name)
+	{
+		std::u8string Message = FromStr(std::format("Compiling {}", (const char*)Name.c_str()));
+		if (TheScriptManager and TheScriptManager->VerboseCompileLog) LoggertAngelscript.print(Message);
+		else LoggertAngelscript.trace(Message);
+	}
+
 	static std::chrono::milliseconds ScriptTimeout(const Script& Script, std::chrono::milliseconds Default)
 	{
 		return Script.Manifest.TimeoutMs ? std::chrono::milliseconds(*Script.Manifest.TimeoutMs) : Default;
@@ -204,7 +227,11 @@ namespace Gecko
 		if (Timeout.count() > 0) Ctx->SetLineCallback(asFUNCTION(ScriptCtxLineCallback), &When, asCALL_CDECL);
 		else Ctx->ClearLineCallback();
 #endif
+		TwinkSettings::SetExecutingPlugin(Script.DisplayName);
+		auto Started = std::chrono::steady_clock::now();
 		int r = Ctx->Execute();
+		Script.FrameTimeMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Started).count();
+		TwinkSettings::SetExecutingPlugin(u8"");
 		if (r == asEXECUTION_EXCEPTION) LogException(Script, Ctx);
 		return r;
 	}
@@ -239,15 +266,22 @@ namespace Gecko
 		Register("Text", Exports::Text::Registrar);
 		Register("Icons", Exports::Icons::Registrar);
 		Register("Reflection", Exports::Reflection::Registrar);
+		Register("Fids", Exports::Fids::Registrar);
 		Register("UI", Exports::ImGui::Registrar);
 		Register("nvg", Exports::Nvg::Registrar);
 		Register("Net", Exports::Net::Registrar);
 		Register("Dev", Exports::Dev::Registrar);
+		Register("Import", Exports::Import::Registrar);
+		Register("Tests", Exports::Tests::Registrar);
+		Register("XML", Exports::Xml::Registrar);
+		Register("Net::Socket", Exports::NetSocket::Registrar);
+		Register("SQLite", Exports::SQLite::Registrar);
+		Register("Audio", Exports::Audio::Registrar);
+		Register("Discord", Exports::Discord::Registrar);
 		Register("Settings", Exports::Settings::Registrar);
 		Register("Meta", Exports::Meta::Registrar);
 
-		LoggertAngelscript.print(LogFormat("Registered {} functions, {} types, {} enums and {} funcdefs", Engine->GetGlobalFunctionCount(), Engine->GetObjectTypeCount(), Engine->GetEnumCount(), Engine->GetFuncdefCount()));
-	}
+		LoggertAngelscript.print(LogFormat("Registered {} functions, {} types, {} enums and {} funcdefs", Engine->GetGlobalFunctionCount(), Engine->GetObjectTypeCount(), Engine->GetEnumCount(), Engine->GetFuncdefCount()));	}
 
 	ScriptManager::~ScriptManager()
 	{
@@ -264,6 +298,9 @@ namespace Gecko
 		}
 
 		Engine->ShutDownAndRelease();
+
+		Exports::Audio::Shutdown();
+		Exports::Discord::Cleanup();
 
 		Exports::Trackmania::Cleanup();
 	}
@@ -383,7 +420,7 @@ namespace Gecko
 		for (size_t Idx = 0; Idx < Scripts.size(); Idx++)
 		{
 			Script& Script = *Scripts[Idx];
-			if (!Script.Enabled || Script.Coroutines.empty()) continue;
+			if (!Script.Enabled || Script.Unstable || Script.Coroutines.empty()) continue;
 
 			Running = true;
 			ActiveScriptIdx = (intmax_t)Idx;
@@ -435,6 +472,7 @@ namespace Gecko
 		UnloadScriptSettings(Script);
 		Script.Settings.clear();
 		Script.SettingsTabs.clear();
+		Script.Tests.clear();
 		if (!Script.LoadError.empty())
 		{
 			LoggertAngelscript.verbose(LogFormat("[{}] Not building it: {}", (const char*)Script.Id.c_str(), Script.LoadError));
@@ -443,7 +481,7 @@ namespace Gecko
 
 		auto Start = std::chrono::steady_clock::now();
 
-		LoggertAngelscript.trace(FromStr(std::format("Compiling {}", (const char*)Script.Id.c_str())));
+		LogCompiling(Script.Id);
 
 		if (size_t ScriptIdx = IndexOf(&Script); ScriptIdx < Scripts.size())
 		{
@@ -487,7 +525,7 @@ namespace Gecko
 		{
 			// The builder skips sections whose name was already added, so every source needs its own name
 			const std::u8string& SectionName = SourceIdx < Script.SourceNames.size() ? Script.SourceNames[SourceIdx] : Script.Name;
-			LoggertAngelscript.trace(FromStr(std::format("Compiling {}", (const char*)SectionName.c_str())));
+			LogCompiling(SectionName);
 
 			std::u8string SourceCode = Script.SourceCodes[SourceIdx];
 			Preprocess(SourceCode, Defines);
@@ -498,7 +536,7 @@ namespace Gecko
 			for (size_t ExportIdx = 0; ExportIdx < Dependency->ExportCodes.size(); ExportIdx++)
 			{
 				std::u8string SectionName = Dependency->Id + u8"/" + Dependency->ExportNames[ExportIdx];
-				LoggertAngelscript.trace(FromStr(std::format("Compiling {}", (const char*)SectionName.c_str())));
+				LogCompiling(SectionName);
 
 				std::u8string SourceCode = Dependency->ExportCodes[ExportIdx];
 				Preprocess(SourceCode, Defines);
@@ -574,6 +612,8 @@ namespace Gecko
 		for (auto& Script : AllScripts())
 		{
 			if (!SupportsGame(Script)) Fail(Script, std::format("{} isn't in its supported games", GetGameName()));
+			std::string SignatureError = SignatureModeError(Script);
+			if (!SignatureError.empty()) Fail(Script, SignatureError);
 		}
 
 		for (auto& Script : AllScripts())
@@ -695,8 +735,7 @@ namespace Gecko
 		}
 		RegisterPluginStates();
 
-		LoggertAngelscript.print(LogFormat("Built {} of {} plugins in {} ms", Built, Scripts.size(), LogMsSince(Start)));
-	}
+		LoggertAngelscript.print(LogFormat("Built {} of {} plugins in {} ms", Built, Scripts.size(), LogMsSince(Start)));	}
 
 	static std::string PluginSectionName(const Script& Script)
 	{
@@ -714,6 +753,7 @@ namespace Gecko
 		Veridian::RegisterSection(Script.SettingsStore.Name, (const char*)Script.DisplayName.c_str(),
 			[this, ScriptIdx] { RenderScriptSettings(ScriptIdx); },
 			[this, ScriptIdx] { return ScriptIdx < Scripts.size() && HasSettingsUi(*Scripts[ScriptIdx]); });
+		Veridian::SetSectionCategory(Script.SettingsStore.Name, Script.Manifest.Category);
 
 		asIScriptModule* Module = Engine->GetModule((const char*)Script.Name.c_str());
 		asIScriptFunction* Load = Module ? Module->GetFunctionByDecl(CallbackTypeSignatures[(size_t)CallbackType::OnSettingsLoad]) : nullptr;
@@ -746,6 +786,7 @@ namespace Gecko
 		{
 			SaveScriptSettings(Script);
 		}
+		TwinkModules::SaveSettings();
 
 		if (Veridian::VastVeridian) Veridian::VastVeridian->Save();
 	}
@@ -798,7 +839,7 @@ namespace Gecko
 
 	bool ScriptManager::CallFunction(Script& Target, asIScriptFunction* Function, CallbackType Type, const std::function<void(asIScriptContext*)>& SetArgs, bool* Result)
 	{
-		if (!Function || !Target.Enabled) return false;
+		if (!Function || !Target.Enabled || Target.Unstable) return false;
 		size_t TargetIdx = IndexOf(&Target);
 		if (TargetIdx >= Scripts.size()) return false;
 
@@ -814,7 +855,8 @@ namespace Gecko
 		ActiveScriptIdx = (intmax_t)TargetIdx;
 		ActiveCallbackType = Type;
 		Running = true;
-		if (not Nested and IsExecutingRenderCallback()) Exports::ImGui::CaptureStackBase();
+		bool RenderCallback = not Nested and IsExecutingRenderCallback();
+		if (RenderCallback) Exports::ImGui::CaptureStackBase();
 
 		int r = Ctx->Prepare(Function);
 		if (r >= 0)
@@ -826,6 +868,7 @@ namespace Gecko
 
 		bool Finished = r == asEXECUTION_FINISHED;
 		if (Finished && Result) *Result = Ctx->GetReturnByte() != 0;
+		if (RenderCallback && Exports::ImGui::RecoverStack()) MarkUnstable(Target);
 
 		ActiveScriptIdx = PreviousScriptIdx;
 		ActiveCallbackType = PreviousCallbackType;
@@ -876,13 +919,14 @@ namespace Gecko
 		if (Running || ScriptIdx >= Scripts.size()) return false;
 
 		Script& Script = *Scripts[ScriptIdx];
-		if (!Script.Enabled) return false;
+		if (!Script.Enabled || Script.Unstable) return false;
 		if (CallbackType != CallbackType::Main && !Script.Ctxs[(size_t)CallbackType]) return false;
 
 		Running = true;
 		ActiveScriptIdx = (intmax_t)ScriptIdx;
 		ActiveCallbackType = CallbackType;
-		if (IsExecutingRenderCallback()) Exports::ImGui::CaptureStackBase();
+		bool RenderCallback = IsExecutingRenderCallback();
+		if (RenderCallback) Exports::ImGui::CaptureStackBase();
 
 		bool Blocked = false;
 		if (CallbackType == CallbackType::Main)
@@ -908,6 +952,8 @@ namespace Gecko
 				}
 			}
 		}
+
+		if (RenderCallback && Exports::ImGui::RecoverStack()) MarkUnstable(Script);
 
 		ActiveCallbackType = CallbackType::Main;
 		ActiveScriptIdx = -1;
@@ -1189,7 +1235,7 @@ namespace Gecko
 		for (const std::string& Import : Script.Manifest.Imports)
 		{
 			std::u8string Normal = NormalizeScriptPath(Import);
-			std::filesystem::path Path = ImportsPath / std::filesystem::path(Normal);
+			std::filesystem::path Path = Folders::Ensure(ImportsPath) / std::filesystem::path(Normal);
 			if (!std::filesystem::is_regular_file(Path))
 			{
 				LoggertAngelscript.error(FromStr(std::format("[{}] Import {} wasn't found in {}", (const char*)Script.Id.c_str(), Import, (const char*)ImportsPath.u8string().c_str())));
@@ -1207,10 +1253,11 @@ namespace Gecko
 		if (!Script.LoadError.empty()) Script.Enabled = false;
 	}
 
-	void ScriptManager::AddFromFile(const std::filesystem::path& FilePath, const std::u8string& ScriptName)
+	void ScriptManager::AddFromFile(const std::filesystem::path& FilePath, const std::u8string& ScriptName, bool FromApplicationFolder)
 	{
 		auto NewScript = std::make_unique<Script>();
 		NewScript->ScriptPath = FilePath;
+		NewScript->FromApplicationFolder = FromApplicationFolder;
 		NewScript->Name = ScriptName;
 		NewScript->Id = std::filesystem::is_directory(FilePath) ? FilePath.filename().u8string() : FilePath.stem().u8string();
 
@@ -1228,10 +1275,12 @@ namespace Gecko
 			bool Blocked = std::any_of(Other.Manifest.Blocks.begin(), Other.Manifest.Blocks.end(), [&Target](const std::string& Identifier) { return IsSameIdentifier(Target.Id, Identifier); });
 			if (Other.Id == Target.Id) FailPlugin(Target, std::format("another plugin already uses the identifier {}", (const char*)Target.Id.c_str()));
 			else if (Other.Name == Target.Name) FailPlugin(Target, std::format("another plugin already uses the module name {}", (const char*)Target.Name.c_str()));
-			else if (Blocked) FailPlugin(Target, std::format("blocked by {}", (const char*)Other.Id.c_str()));
+			else if (Blocked and !AllowScriptConflicts) FailPlugin(Target, std::format("blocked by {}", (const char*)Other.Id.c_str()));
 		}
 
 		if (!SupportsGame(Target)) FailPlugin(Target, std::format("{} isn't in its supported games", GetGameName()));
+		std::string SignatureError = SignatureModeError(Target);
+		if (!SignatureError.empty()) FailPlugin(Target, SignatureError);
 
 		for (const std::string& Identifier : Target.Manifest.Dependencies)
 		{
@@ -1243,7 +1292,7 @@ namespace Gecko
 		return Target.LoadError.empty();
 	}
 
-	Script* ScriptManager::LoadPlugin(const std::filesystem::path& FilePath)
+	Script* ScriptManager::LoadPlugin(const std::filesystem::path& FilePath, bool FromApplicationFolder, std::string_view Reason)
 	{
 		std::error_code Error;
 		bool IsFolder = std::filesystem::is_directory(FilePath, Error);
@@ -1258,11 +1307,12 @@ namespace Gecko
 
 		if (Target)
 		{
+			Target->FromApplicationFolder = FromApplicationFolder;
 			LoadSources(*Target);
 		}
 		else
 		{
-			AddFromFile(FilePath, u8"");
+			AddFromFile(FilePath, u8"", FromApplicationFolder);
 			Target = Scripts.back().get();
 		}
 
@@ -1272,7 +1322,7 @@ namespace Gecko
 		RegisterPluginState(*Target);
 		if (Built) Target->Enabled = true;
 
-		LoggertAngelscript.print(LogFormat("[{}] {} by a plugin", (const char*)Target->Id.c_str(), Built ? "Loaded" : "Couldn't be loaded"));
+		LoggertAngelscript.print(LogFormat("[{}] {} {}", (const char*)Target->Id.c_str(), Built ? "Loaded" : "Couldn't be loaded", Reason));
 		return Built ? Target : nullptr;
 	}
 
@@ -1281,9 +1331,17 @@ namespace Gecko
 		LoadSources(Script);
 	}
 
+	void ScriptManager::MarkUnstable(Script& Target)
+	{
+		if (Target.Unstable) return;
+		Target.Unstable = true;
+		LoggertAngelscript.error(LogFormat("[{}] Plugin has become unstable, so it has been stopped! Check the log for details.", (const char*)Target.Id.c_str()));
+	}
+
 	void ScriptManager::RebuildScript(Script& Script)
 	{
 		SaveScriptSettings(Script);
+		Script.Unstable = false;
 
 		ReloadScript(Script);
 		BuildScript(Script);
@@ -1307,46 +1365,74 @@ namespace Gecko
 		{
 			Script* Target = FindScript(std::string_view((const char*)Id.c_str(), Id.size()));
 			if (not Target or Target->Manifest.Essential) continue;
-			SaveScriptSettings(*Target);
-			SetEnabled(IndexOf(Target), false);
-			Target->LoadError = "Unloaded by a plugin";
+			UnloadScript(*Target);
 			LoggertAngelscript.print(LogFormat("[{}] Unloaded by a plugin", (const char*)Id.c_str()));
 		}
 	}
 
-	void ScriptManager::RenderDevMenu()
+	void ScriptManager::UnloadScript(Script& Target)
 	{
-		using namespace ImGui;
+		SaveScriptSettings(Target);
+		Veridian::Unregister("PluginsEnabled", std::string((const char*)Target.Id.c_str()));
 
-		if (BeginMenu("Developer"))
+		size_t ScriptIdx = IndexOf(&Target);
+		if (ScriptIdx < Scripts.size() and Target.Enabled)
 		{
-			if (BeginMenu("Reload module"))
-			{
-				for (auto& Module : AllScripts())
-				{
-					if (MenuItem((const char*)Module.DisplayName.c_str()))
-					{
-						RebuildScript(Module);
-					}
-				}
-
-				ImGui::EndMenu();
-			}
-			if (BeginMenu("Enabled modules"))
-			{
-				for (size_t Idx = 0; Idx < Scripts.size(); Idx++)
-				{
-					if (MenuItem((const char*)Scripts[Idx]->DisplayName.c_str(), nullptr, Scripts[Idx]->Enabled, Scripts[Idx]->LoadError.empty() && !Scripts[Idx]->Manifest.Essential))
-					{
-						SetEnabled(Idx, !Scripts[Idx]->Enabled);
-					}
-				}
-
-				ImGui::EndMenu();
-			}
-			// TODO: Rest
-
-			ImGui::EndMenu();
+			RunCallback(ScriptIdx, CallbackType::OnDisabled);
+			RunCallback(ScriptIdx, CallbackType::OnDestroyed);
 		}
+		Target.Enabled = false;
+
+		StopCoroutines(Target);
+		Exports::Dev::RemoveProcIntercepts((const char*)Target.Name.c_str());
+		UnloadScriptSettings(Target);
+		Target.Settings.clear();
+		Target.SettingsTabs.clear();
+
+		for (size_t Idx = 0; Idx < std::size(CallbackTypeSignatures); Idx++)
+		{
+			asIScriptContext*& Ctx = Target.Ctxs[Idx];
+			if (not Ctx) continue;
+			Ctx->Release();
+			Ctx = nullptr;
+		}
+
+		if (Engine->GetModule((const char*)Target.Name.c_str())) Engine->DiscardModule((const char*)Target.Name.c_str());
+		Target.LoadError = "Unloaded by a plugin";
+	}
+
+	std::string ScriptManager::SignatureModeError(const Script& Target) const
+	{
+		std::error_code Error;
+		if (SignatureMode == 0 and !Target.FromApplicationFolder) return "only plugins shipped with TwinkieX load in the Official signature mode";
+		if (SignatureMode == 1 and std::filesystem::is_directory(Target.ScriptPath, Error)) return "plugin folders only load in the Developer signature mode";
+		return {};
+	}
+
+	void ScriptManager::StopEngine()
+	{
+		for (size_t Idx = Scripts.size(); Idx-- > 0;)
+		{
+			Script& Target = *Scripts[Idx];
+			if (!Target.LoadError.empty()) continue;
+			UnloadScript(Target);
+			Target.LoadError = "The script engine is stopped";
+		}
+
+		if (Veridian::VastVeridian) Veridian::VastVeridian->Save();
+		EngineStopped = true;
+		LoggertAngelscript.print(u8"The script engine is stopped");
+	}
+
+	void ScriptManager::ClearScripts()
+	{
+		UnregisterPluginStates();
+		for (auto& Target : AllScripts()) UnloadScriptSettings(Target);
+		Scripts.clear();
+		ActiveScriptIdx = -1;
+		PendingReloads.clear();
+		PendingUnloads.clear();
+		Engine->GarbageCollect();
+		EngineStopped = false;
 	}
 }

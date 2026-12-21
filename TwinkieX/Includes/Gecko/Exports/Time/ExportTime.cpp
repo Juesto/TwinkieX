@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ExportTime.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
+#include <ModuleApi/Time.h>
 #include <cctype>
 #include <chrono>
 #include <ctime>
@@ -94,7 +95,7 @@ namespace Gecko::Exports::Time
 		return T == (std::time_t)-1 ? 0 : (int64_t)T;
 	}
 
-	static std::string FormatSigned(int64_t Time, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short)
+	static std::string FormatSigned(int64_t Time, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding)
 	{
 		std::string Out = Time < 0 ? "-" : "";
 		uint64_t Abs = Time < 0 ? (uint64_t)0 - (uint64_t)Time : (uint64_t)Time;
@@ -104,27 +105,26 @@ namespace Gecko::Exports::Time
 		bool ShowHours = Hours > 0 or (ForceHours and (Minutes > 0 or ForceMinutes));
 		bool ShowMinutes = ShowHours or Minutes > 0 or ForceMinutes or ForceHours;
 
+		uint64_t Leading = ShowHours ? Hours : ShowMinutes ? Minutes : Seconds;
+		Out += ForceZeroPadding ? std::format("{:02}", Leading) : std::format("{}", Leading);
+
 		if (ShowHours)
 		{
-			Out += std::format("{}:{:02}:{:02}", Hours, Minutes, Seconds);
+			Out += std::format(":{:02}:{:02}", Minutes, Seconds);
 		}
 		else if (ShowMinutes)
 		{
-			Out += std::format("{}:{:02}", Minutes, Seconds);
-		}
-		else
-		{
-			Out += std::format("{}", Seconds);
+			Out += std::format(":{:02}", Seconds);
 		}
 
 		if (Fractions) Out += Short ? std::format(".{:02}", Millis / 10) : std::format(".{:03}", Millis);
 		return Out;
 	}
 
-	static std::string FormatUnsigned(uint64_t Time, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short)
+	static std::string FormatUnsigned(uint64_t Time, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding)
 	{
 		if (Time > (uint64_t)INT64_MAX) Time = (uint64_t)INT64_MAX;
-		return FormatSigned((int64_t)Time, Fractions, ForceMinutes, ForceHours, Short);
+		return FormatSigned((int64_t)Time, Fractions, ForceMinutes, ForceHours, Short, ForceZeroPadding);
 	}
 
 	static uint64_t ParseRelativeTime(const std::string& Str)
@@ -217,15 +217,15 @@ namespace Gecko::Exports::Time
 	/*
 	!CompatMeta
 	for     Time
-	with    string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)
-	with    string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)
+	with    string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)
+	with    string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)
 	being   function
 	declare full
 	since   v1.0.0
 	!CompatMeta
 	*/
-	TIME_FN("string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)", FormatUnsigned);
-	TIME_FN("string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)", FormatSigned);
+	TIME_FN("string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)", FormatUnsigned);
+	TIME_FN("string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)", FormatSigned);
 
 	/*
 	!CompatMeta
@@ -257,4 +257,32 @@ namespace Gecko::Exports::Time
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::Time
+{
+	namespace GT = Gecko::Exports::Time;
+
+	static Info ToInfo(const GT::Info& Source)
+	{
+		return { Source.Year, Source.Month, Source.Day, Source.Hour, Source.Minute, Source.Second };
+	}
+
+	uint64_t Now() { return GT::Now(); }
+	int64_t Stamp() { return GT::Stamp(); }
+	int64_t MilliStamp() { return GT::MilliStamp(); }
+	int64_t MicroStamp() { return GT::MicroStamp(); }
+	uint64_t FrameCount() { return GT::FrameCount(); }
+
+	std::string FormatString(const std::string& Format, int64_t Timestamp) { return GT::FormatString(Format, Timestamp); }
+	std::string FormatStringUTC(const std::string& Format, int64_t Timestamp) { return GT::FormatStringUTC(Format, Timestamp); }
+	int64_t ParseFormatString(const std::string& Format, const std::string& Timestamp) { return GT::ParseFormatString(Format, Timestamp); }
+	uint64_t ParseRelativeTime(const std::string& Str) { return GT::ParseRelativeTime(Str); }
+	Info Parse(int64_t Timestamp) { return ToInfo(GT::Parse(Timestamp)); }
+	Info ParseUTC(int64_t Timestamp) { return ToInfo(GT::ParseUTC(Timestamp)); }
+
+	std::string Format(uint64_t Duration, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding) { return GT::FormatUnsigned(Duration, Fractions, ForceMinutes, ForceHours, Short, ForceZeroPadding); }
+	std::string Format(int64_t Duration, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding) { return GT::FormatSigned(Duration, Fractions, ForceMinutes, ForceHours, Short, ForceZeroPadding); }
+	std::string Format(uint32_t Duration, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding) { return GT::FormatUnsigned((uint64_t)Duration, Fractions, ForceMinutes, ForceHours, Short, ForceZeroPadding); }
+	std::string Format(int32_t Duration, bool Fractions, bool ForceMinutes, bool ForceHours, bool Short, bool ForceZeroPadding) { return GT::FormatSigned((int64_t)Duration, Fractions, ForceMinutes, ForceHours, Short, ForceZeroPadding); }
 }

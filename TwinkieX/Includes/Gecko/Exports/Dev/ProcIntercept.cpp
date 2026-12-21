@@ -3,6 +3,10 @@
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Trackmania/Trackmania.h>
 #include <Twinkie/Twinkie.h>
+#include <ModuleApi/Dev.h>
+#include <ModuleApi/Coroutines.h>
+#include <Modules/IModule.h>
+#include <Twinkie/TwinkModules/TwinkModules.h>
 #include <deque>
 
 namespace Gecko::Exports::Dev
@@ -13,11 +17,16 @@ namespace Gecko::Exports::Dev
 #define STACK_METHOD(Decl_, Fn_) GECKO_EXPORT_METHOD(s_Exports, "", "CMwStack", Decl_, asFUNCTION(Fn_), asCALL_GENERIC)
 #define INTERCEPT_FN(Decl_, Fn_) GECKO_EXPORT_FN_EX(s_Exports, "Dev", Decl_, asFUNCTION(Fn_), asCALL_GENERIC)
 
+	using NativeIntercept = std::function<bool(CMwStack*, CMwNod*)>;
+
 	struct Interceptor
 	{
 		asIScriptFunction* Function = nullptr;
 		bool Ex = false;
 		std::string Module;
+		NativeIntercept Native;
+		IModule* Owner = nullptr;
+		uint64_t Handle = 0;
 	};
 
 	struct InterceptedProc
@@ -29,9 +38,20 @@ namespace Gecko::Exports::Dev
 	};
 
 	static std::unordered_map<CMwMemberInfo*, InterceptedProc> s_Intercepted;
+	static uint64_t s_NextInterceptHandle = 1;
+	static thread_local int s_InterceptModuleCallDepth = 0;
+
+	struct InterceptModuleCallScope
+	{
+		InterceptModuleCallScope() { s_InterceptModuleCallDepth++; }
+		InterceptModuleCallScope(const InterceptModuleCallScope&) = delete;
+		InterceptModuleCallScope& operator=(const InterceptModuleCallScope&) = delete;
+		~InterceptModuleCallScope() { s_InterceptModuleCallDepth--; }
+	};
 
 	static void Throw(const std::string& Message)
 	{
+		if (s_InterceptModuleCallDepth) return;
 		if (auto Ctx = asGetActiveContext()) Ctx->SetException(Message.c_str());
 	}
 
@@ -297,12 +317,35 @@ namespace Gecko::Exports::Dev
 		return nullptr;
 	}
 
+	static bool RunNativeInterceptor(const Interceptor& Entry, CMwNod* Nod, CMwStack* Stack)
+	{
+		if (Entry.Owner and not Entry.Owner->Enabled) return true;
+		IModule* Previous = TwinkModules::SetCurrent(Entry.Owner);
+		bool Allowed = true;
+		try
+		{
+			Allowed = Entry.Native(Stack, Nod);
+		}
+		catch (...)
+		{
+			Allowed = true;
+		}
+		TwinkModules::SetCurrent(Previous);
+		return Allowed;
+	}
+
 	static bool RunInterceptors(InterceptedProc& Target, CMwNod* Nod, CMwStack* Stack)
 	{
 		std::vector<Interceptor> Interceptors = Target.Interceptors;
 		bool Allowed = true;
 		for (const Interceptor& Entry : Interceptors)
 		{
+			if (Entry.Native)
+			{
+				if (not RunNativeInterceptor(Entry, Nod, Stack)) Allowed = false;
+				continue;
+			}
+
 			Script* Owner = ScriptOfModule(Entry.Module);
 			if (!Owner or !Owner->Enabled) continue;
 
@@ -356,7 +399,10 @@ namespace Gecko::Exports::Dev
 		{
 			if (Target.Slots[Idx]) WriteSlot(Target.Slots[Idx], Target.Originals[Idx]);
 		}
-		for (Interceptor& Entry : Target.Interceptors) Entry.Function->Release();
+		for (Interceptor& Entry : Target.Interceptors)
+		{
+			if (Entry.Function) Entry.Function->Release();
+		}
 		Target.Interceptors.clear();
 	}
 
@@ -390,19 +436,10 @@ namespace Gecko::Exports::Dev
 		return Module ? Module : "";
 	}
 
-	static void AddInterceptor(asIScriptGeneric* Gen, bool Ex)
+	static InterceptedProc* InstallIntercept(const std::string& ClassName, const std::string& ProcName)
 	{
-		const std::string& ClassName = *(const std::string*)Gen->GetArgObject(0);
-		const std::string& ProcName = *(const std::string*)Gen->GetArgObject(1);
-		auto Function = (asIScriptFunction*)Gen->GetArgObject(2);
-		if (!Function)
-		{
-			Throw("The intercept function is null");
-			return;
-		}
-
 		CMwMemberInfoProc* Proc = FindProc(ClassName, ProcName);
-		if (!Proc) return;
+		if (!Proc) return nullptr;
 
 		InterceptedProc& Target = s_Intercepted[Proc];
 		if (!Target.Proc)
@@ -422,16 +459,77 @@ namespace Gecko::Exports::Dev
 			{
 				s_Intercepted.erase(Proc);
 				Throw(std::format("{}.{} is a virtual PROC, which can't be intercepted", ClassName, ProcName));
-				return;
+				return nullptr;
 			}
 			for (size_t Idx = 0; Idx < 2; Idx++)
 			{
 				if (Target.Slots[Idx] and Target.Originals[Idx]) WriteSlot(Target.Slots[Idx], (CMwMemberInfoProc::ProcFn)(uintptr_t)&ProcThunk);
 			}
 		}
+		return &Target;
+	}
+
+	static void AddInterceptor(asIScriptGeneric* Gen, bool Ex)
+	{
+		const std::string& ClassName = *(const std::string*)Gen->GetArgObject(0);
+		const std::string& ProcName = *(const std::string*)Gen->GetArgObject(1);
+		auto Function = (asIScriptFunction*)Gen->GetArgObject(2);
+		if (!Function)
+		{
+			Throw("The intercept function is null");
+			return;
+		}
+
+		InterceptedProc* Target = InstallIntercept(ClassName, ProcName);
+		if (!Target) return;
 
 		Function->AddRef();
-		Target.Interceptors.push_back(Interceptor{ Function, Ex, CallingModule() });
+		Target->Interceptors.push_back(Interceptor{ Function, Ex, CallingModule() });
+	}
+
+	static void RemoveInterceptors(InterceptedProc& Target, const std::function<bool(const Interceptor&)>& Matches)
+	{
+		std::erase_if(Target.Interceptors, [&](Interceptor& Entry)
+		{
+			if (not Matches(Entry)) return false;
+			if (Entry.Function) Entry.Function->Release();
+			return true;
+		});
+	}
+
+	static void RemoveInterceptors(const std::string& ClassName, const std::string& ProcName, const std::function<bool(const Interceptor&)>& Matches)
+	{
+		CMwMemberInfoProc* Proc = FindProc(ClassName, ProcName);
+		if (!Proc) return;
+		auto Found = s_Intercepted.find(Proc);
+		if (Found == s_Intercepted.end()) return;
+
+		InterceptedProc& Target = Found->second;
+		RemoveInterceptors(Target, Matches);
+
+		if (Target.Interceptors.empty())
+		{
+			Restore(Target);
+			s_Intercepted.erase(Found);
+		}
+	}
+
+	static void RemoveInterceptorsEverywhere(const std::function<bool(const Interceptor&)>& Matches)
+	{
+		for (auto It = s_Intercepted.begin(); It != s_Intercepted.end();)
+		{
+			InterceptedProc& Target = It->second;
+			RemoveInterceptors(Target, Matches);
+			if (Target.Interceptors.empty())
+			{
+				Restore(Target);
+				It = s_Intercepted.erase(It);
+			}
+			else
+			{
+				++It;
+			}
+		}
 	}
 
 	static void InterceptProc(asIScriptGeneric* Gen) { AddInterceptor(Gen, false); }
@@ -443,25 +541,12 @@ namespace Gecko::Exports::Dev
 		const std::string& ProcName = *(const std::string*)Gen->GetArgObject(1);
 		asIScriptFunction* Function = WithFunction ? (asIScriptFunction*)Gen->GetArgObject(2) : nullptr;
 
-		CMwMemberInfoProc* Proc = FindProc(ClassName, ProcName);
-		if (!Proc) return;
-		auto Found = s_Intercepted.find(Proc);
-		if (Found == s_Intercepted.end()) return;
-
 		std::string Module = CallingModule();
-		InterceptedProc& Target = Found->second;
-		std::erase_if(Target.Interceptors, [&](Interceptor& Entry)
+		RemoveInterceptors(ClassName, ProcName, [&](const Interceptor& Entry)
 		{
-			bool Matches = WithFunction ? Entry.Function == Function : Entry.Module == Module;
-			if (Matches) Entry.Function->Release();
-			return Matches;
+			if (not Entry.Function) return false;
+			return WithFunction ? Entry.Function == Function : Entry.Module == Module;
 		});
-
-		if (Target.Interceptors.empty())
-		{
-			Restore(Target);
-			s_Intercepted.erase(Found);
-		}
 	}
 
 	static void ResetInterceptProc(asIScriptGeneric* Gen) { ResetInterceptor(Gen, false); }
@@ -498,25 +583,10 @@ namespace Gecko::Exports::Dev
 
 	void RemoveProcIntercepts(std::string_view ModuleName)
 	{
-		for (auto It = s_Intercepted.begin(); It != s_Intercepted.end();)
+		RemoveInterceptorsEverywhere([&](const Interceptor& Entry)
 		{
-			InterceptedProc& Target = It->second;
-			std::erase_if(Target.Interceptors, [&](Interceptor& Entry)
-			{
-				if (Entry.Module != ModuleName) return false;
-				Entry.Function->Release();
-				return true;
-			});
-			if (Target.Interceptors.empty())
-			{
-				Restore(Target);
-				It = s_Intercepted.erase(It);
-			}
-			else
-			{
-				++It;
-			}
-		}
+			return Entry.Function and Entry.Module == ModuleName;
+		});
 	}
 
 	void RemoveAllProcIntercepts()
@@ -537,5 +607,142 @@ namespace Gecko::Exports::Dev
 		{
 			Engine->RegisterObjectMethod("CMwStack", "MwFastBuffer<wstring>& CurrentBufferWString(int offset = 0)", asFUNCTION(StackReference), asCALL_GENERIC);
 		}
+	}
+}
+
+namespace TwinkieX::Dev
+{
+	namespace GD = Gecko::Exports::Dev;
+
+	template <typename T>
+	static T* StackItem(CMwStack& Stack, int32_t Offset)
+	{
+		GD::InterceptModuleCallScope Scope;
+		return (T*)GD::StackValue(&Stack, Offset);
+	}
+
+	int32_t Index(CMwStack& Stack) { return GD::StackIndex(&Stack); }
+	int32_t Count(CMwStack& Stack) { return GD::StackCount(&Stack); }
+
+	void CopyStack(CMwStack& Target, const CMwStack& Source)
+	{
+		if (&Target == &Source) return;
+		GD::StackDestruct(&Target);
+		GD::StackCopy(Source, &Target);
+	}
+
+	void* Current(CMwStack& Stack, int32_t Offset) { return StackItem<void>(Stack, Offset); }
+	bool* CurrentBool(CMwStack& Stack, int32_t Offset) { return StackItem<bool>(Stack, Offset); }
+	CMwNod** CurrentNod(CMwStack& Stack, int32_t Offset) { return StackItem<CMwNod*>(Stack, Offset); }
+	int32_t* CurrentEnum(CMwStack& Stack, int32_t Offset) { return StackItem<int32_t>(Stack, Offset); }
+	iso4* CurrentIso4(CMwStack& Stack, int32_t Offset) { return StackItem<iso4>(Stack, Offset); }
+	vec2* CurrentVec2(CMwStack& Stack, int32_t Offset) { return StackItem<vec2>(Stack, Offset); }
+	vec3* CurrentVec3(CMwStack& Stack, int32_t Offset) { return StackItem<vec3>(Stack, Offset); }
+	int2* CurrentInt2(CMwStack& Stack, int32_t Offset) { return StackItem<int2>(Stack, Offset); }
+	int3* CurrentInt3(CMwStack& Stack, int32_t Offset) { return StackItem<int3>(Stack, Offset); }
+	nat3* CurrentNat3(CMwStack& Stack, int32_t Offset) { return StackItem<nat3>(Stack, Offset); }
+	int32_t* CurrentInt(CMwStack& Stack, int32_t Offset) { return StackItem<int32_t>(Stack, Offset); }
+	uint32_t* CurrentUint(CMwStack& Stack, int32_t Offset) { return StackItem<uint32_t>(Stack, Offset); }
+	float* CurrentFloat(CMwStack& Stack, int32_t Offset) { return StackItem<float>(Stack, Offset); }
+	uint32_t* CurrentId(CMwStack& Stack, int32_t Offset) { return StackItem<uint32_t>(Stack, Offset); }
+
+	std::string CurrentString(CMwStack& Stack, int32_t Offset)
+	{
+		CFastString* Value = StackItem<CFastString>(Stack, Offset);
+		return Value ? Gecko::Exports::Trackmania::ReadGameString(*Value) : std::string();
+	}
+
+	bool SetCurrentString(CMwStack& Stack, const std::string& Value, int32_t Offset)
+	{
+		CFastString* Target = StackItem<CFastString>(Stack, Offset);
+		return Target and Gecko::Exports::Trackmania::AssignGameString(Target, Value);
+	}
+
+	std::wstring CurrentWString(CMwStack& Stack, int32_t Offset)
+	{
+		CFastStringInt* Value = StackItem<CFastStringInt>(Stack, Offset);
+		return Value ? Gecko::Exports::Trackmania::ReadGameWString(*Value) : std::wstring();
+	}
+
+	bool SetCurrentWString(CMwStack& Stack, const std::wstring& Value, int32_t Offset)
+	{
+		CFastStringInt* Target = StackItem<CFastStringInt>(Stack, Offset);
+		return Target and Gecko::Exports::Trackmania::AssignGameWString(Target, Value);
+	}
+
+	CFastBuffer<uint32_t>* CurrentBufferBool(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<uint32_t>>(Stack, Offset); }
+	CFastBuffer<CMwNod*>* CurrentBufferNod(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<CMwNod*>>(Stack, Offset); }
+	CFastBuffer<int32_t>* CurrentBufferEnum(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<int32_t>>(Stack, Offset); }
+	CFastBuffer<iso4>* CurrentBufferIso4(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<iso4>>(Stack, Offset); }
+	CFastBuffer<vec2>* CurrentBufferVec2(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<vec2>>(Stack, Offset); }
+	CFastBuffer<vec3>* CurrentBufferVec3(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<vec3>>(Stack, Offset); }
+	CFastBuffer<int2>* CurrentBufferInt2(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<int2>>(Stack, Offset); }
+	CFastBuffer<int3>* CurrentBufferInt3(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<int3>>(Stack, Offset); }
+	CFastBuffer<nat3>* CurrentBufferNat3(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<nat3>>(Stack, Offset); }
+	CFastBuffer<int32_t>* CurrentBufferInt(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<int32_t>>(Stack, Offset); }
+	CFastBuffer<uint32_t>* CurrentBufferUint(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<uint32_t>>(Stack, Offset); }
+	CFastBuffer<float>* CurrentBufferFloat(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<float>>(Stack, Offset); }
+	CFastBuffer<CFastString>* CurrentBufferString(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<CFastString>>(Stack, Offset); }
+
+	CFastBuffer<CFastStringInt>* CurrentBufferWString(CMwStack& Stack, int32_t Offset)
+	{
+		if (IsGame(EGame::Trackmania1)) return nullptr;
+		return StackItem<CFastBuffer<CFastStringInt>>(Stack, Offset);
+	}
+
+	CFastBuffer<uint32_t>* CurrentBufferId(CMwStack& Stack, int32_t Offset) { return StackItem<CFastBuffer<uint32_t>>(Stack, Offset); }
+
+	static InterceptHandle AddNativeInterceptor(const std::string& ClassName, const std::string& ProcName, GD::NativeIntercept Function)
+	{
+		GD::InterceptModuleCallScope Scope;
+		GD::InterceptedProc* Target = GD::InstallIntercept(ClassName, ProcName);
+		if (not Target) return 0;
+
+		GD::Interceptor Entry;
+		Entry.Native = std::move(Function);
+		Entry.Owner = TwinkieX::CurrentModule();
+		Entry.Handle = GD::s_NextInterceptHandle++;
+		Target->Interceptors.push_back(std::move(Entry));
+		return Target->Interceptors.back().Handle;
+	}
+
+	InterceptHandle InterceptProc(const std::string& ClassName, const std::string& ProcName, ProcIntercept Function)
+	{
+		if (not Function) return 0;
+		return AddNativeInterceptor(ClassName, ProcName, [Callback = std::move(Function)](CMwStack* Stack, CMwNod*) { return Callback(*Stack); });
+	}
+
+	InterceptHandle InterceptProc(const std::string& ClassName, const std::string& ProcName, ProcInterceptEx Function)
+	{
+		if (not Function) return 0;
+		return AddNativeInterceptor(ClassName, ProcName, [Callback = std::move(Function)](CMwStack* Stack, CMwNod* Nod) { return Callback(*Stack, Nod); });
+	}
+
+	void ResetInterceptProc(const std::string& ClassName, const std::string& ProcName)
+	{
+		GD::InterceptModuleCallScope Scope;
+		IModule* Module = TwinkieX::CurrentModule();
+		GD::RemoveInterceptors(ClassName, ProcName, [Module](const GD::Interceptor& Entry)
+		{
+			return Entry.Native and Entry.Owner == Module;
+		});
+	}
+
+	void ResetInterceptProc(const std::string& ClassName, const std::string& ProcName, InterceptHandle Handle)
+	{
+		GD::InterceptModuleCallScope Scope;
+		GD::RemoveInterceptors(ClassName, ProcName, [Handle](const GD::Interceptor& Entry)
+		{
+			return Entry.Native and Entry.Handle == Handle;
+		});
+	}
+
+	void ResetInterceptProcs(IModule& Module)
+	{
+		IModule* Owner = &Module;
+		GD::RemoveInterceptorsEverywhere([Owner](const GD::Interceptor& Entry)
+		{
+			return Entry.Native and Entry.Owner == Owner;
+		});
 	}
 }

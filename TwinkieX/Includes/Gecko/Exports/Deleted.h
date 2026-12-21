@@ -49,6 +49,7 @@ with    bool UseCustomSkin()
 with    bool CanSubscribeToClub()
 with    bool CanSubscribeToStandard()
 with    bool GainXP()
+with    bool UseExternalProgram()
 being   function
 declare deleted
 since   v1.0.0
@@ -72,6 +73,69 @@ for     Global
 with    void OnProtocolUrl(const string &in path)
 being   callback
 declare deleted
+since   v1.0.0
+!CompatMeta
+*/
+
+/*
+!CompatMeta
+for     Dev
+with    HookInfo@ Hook(uint64 ptr, int padding, const string&in func, int pushRegisters = 0, FreeRegister freeRegister = FreeRegister::Rax)
+with    void Unhook(HookInfo@ hook)
+being   function
+declare deleted
+reason  Hooks hand x64 registers to the script, which the 32-bit games don't have, and the addresses plugins hook are Trackmania 2020's. Dev::InterceptProc covers hooking the game's PROCs
+since   v1.0.0
+!CompatMeta
+*/
+
+/*
+!CompatMeta
+for     Dev
+with    FreeRegister
+with    PushRegisters
+being   enum
+declare deleted
+reason  Only used by Dev::Hook, which is deleted
+since   v1.0.0
+!CompatMeta
+*/
+
+/*
+!CompatMeta
+for     Auth
+with    PluginAuthTask@ GetToken()
+being   function
+declare deleted
+reason  Tokens come from the Openplanet and Nadeo backends, which don't serve these games
+since   v1.0.0
+!CompatMeta
+*/
+
+/*
+!CompatMeta
+for     Auth
+with    bool Finished()
+with    bool IsSuccess()
+with    string Error()
+with    string Token()
+being   method
+of      PluginAuthTask
+declare deleted
+reason  Only returned by Auth::GetToken, which is deleted
+since   v1.0.0
+!CompatMeta
+*/
+
+/*
+!CompatMeta
+for     Auth
+with    void $beh5()
+with    void $beh6()
+being   behavior
+of      PluginAuthTask
+declare deleted
+reason  Only returned by Auth::GetToken, which is deleted
 since   v1.0.0
 !CompatMeta
 */

@@ -2,6 +2,7 @@
 #include "ExportJson.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/ScriptFiles.h>
+#include <ModuleApi/Json.h>
 #include <angelscript/sdk/add_on/scriptdictionary/scriptdictionary.h>
 #include <cmath>
 #include <fstream>
@@ -649,14 +650,23 @@ namespace Gecko::Exports::Json
 	}
 	JSON_METHOD("void Remove(const string&in key)", RemoveKeyAs);
 
+	static std::vector<std::string> CollectKeys(const Value* Self)
+	{
+		std::vector<std::string> Names;
+		if (Self->Kind != Type::Object) return Names;
+		Names.reserve(Self->Members.size());
+		for (const auto& Member : Self->Members) Names.push_back(Member.first);
+		return Names;
+	}
+
 	static CScriptArray* GetKeysAs(const Value* Self)
 	{
 		CScriptArray* Keys = CScriptArray::Create(s_Engine->GetTypeInfoByDecl("array<string>"));
-		if (Self->Kind != Type::Object) return Keys;
-		Keys->Resize((asUINT)Self->Members.size());
-		for (size_t Idx = 0; Idx < Self->Members.size(); Idx++)
+		std::vector<std::string> Names = CollectKeys(Self);
+		Keys->Resize((asUINT)Names.size());
+		for (size_t Idx = 0; Idx < Names.size(); Idx++)
 		{
-			*(std::string*)Keys->At((asUINT)Idx) = Self->Members[Idx].first;
+			*(std::string*)Keys->At((asUINT)Idx) = std::move(Names[Idx]);
 		}
 		return Keys;
 	}
@@ -728,4 +738,187 @@ namespace Gecko::Exports::Json
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::Json
+{
+	namespace GJ = Gecko::Exports::Json;
+
+	static_assert((int32_t)Type::Null == (int32_t)GJ::Type::Null);
+
+	static GJ::Value* NodeOf(void* Impl)
+	{
+		return (GJ::Value*)Impl;
+	}
+
+	static GJ::Value* NewNode(GJ::Type Kind)
+	{
+		return new GJ::Value(Kind);
+	}
+
+	struct ValueAccess
+	{
+		static Value Adopt(GJ::Value* Raw)
+		{
+			Value Out{ Value::EmptyTag{} };
+			Out.Impl = Raw;
+			return Out;
+		}
+
+		static GJ::Value* NodeIn(const Value& Handle)
+		{
+			return NodeOf(Handle.Impl);
+		}
+	};
+
+	static void CopyInto(GJ::Value* Target, const Value& Source)
+	{
+		if (GJ::Value* From = ValueAccess::NodeIn(Source))
+		{
+			Target->CopyFrom(*From);
+			return;
+		}
+		Target->Clear();
+		Target->Kind = GJ::Type::Null;
+	}
+
+	Value::Value(EmptyTag) : Impl(nullptr) {}
+	Value::Value() : Impl(new GJ::Value()) {}
+	Value::Value(std::nullptr_t) : Impl(new GJ::Value()) {}
+	Value::Value(bool Boolean) : Impl(NewNode(GJ::Type::Boolean)) { NodeOf(Impl)->Boolean = Boolean; }
+	Value::Value(int32_t Number) : Value((double)Number) {}
+	Value::Value(uint32_t Number) : Value((double)Number) {}
+	Value::Value(int64_t Number) : Value((double)Number) {}
+	Value::Value(uint64_t Number) : Value((double)Number) {}
+	Value::Value(float Number) : Value((double)Number) {}
+	Value::Value(double Number) : Impl(NewNode(GJ::Type::Number)) { NodeOf(Impl)->Number = Number; }
+	Value::Value(const char* Text) : Value(Text ? std::string(Text) : std::string()) {}
+	Value::Value(const std::string& Text) : Impl(NewNode(GJ::Type::String)) { NodeOf(Impl)->Text = Text; }
+
+	Value::Value(const std::vector<Value>& Items) : Impl(NewNode(GJ::Type::Array))
+	{
+		for (const Value& Item : Items)
+		{
+			GJ::Value* Copy = new GJ::Value();
+			CopyInto(Copy, Item);
+			NodeOf(Impl)->Items.push_back(Copy);
+		}
+	}
+
+	Value::Value(const std::vector<std::pair<std::string, Value>>& Members) : Impl(NewNode(GJ::Type::Object))
+	{
+		for (const auto& Member : Members)
+		{
+			GJ::Value* Target = GJ::IndexKey(Member.first, NodeOf(Impl));
+			if (not Target) continue;
+			CopyInto(Target, Member.second);
+			Target->Release();
+		}
+	}
+
+	Value::Value(const Value& Other) : Impl(Other.Impl)
+	{
+		if (Impl) NodeOf(Impl)->AddRef();
+	}
+
+	Value::Value(Value&& Other) noexcept : Impl(Other.Impl)
+	{
+		Other.Impl = nullptr;
+	}
+
+	Value& Value::operator=(const Value& Other)
+	{
+		if (Other.Impl) NodeOf(Other.Impl)->AddRef();
+		if (Impl) NodeOf(Impl)->Release();
+		Impl = Other.Impl;
+		return *this;
+	}
+
+	Value& Value::operator=(Value&& Other) noexcept
+	{
+		if (this == &Other) return *this;
+		if (Impl) NodeOf(Impl)->Release();
+		Impl = Other.Impl;
+		Other.Impl = nullptr;
+		return *this;
+	}
+
+	Value::~Value()
+	{
+		if (Impl) NodeOf(Impl)->Release();
+	}
+
+	bool Value::IsValid() const { return Impl != nullptr; }
+	Type Value::GetType() const { return Impl ? (Type)GJ::GetTypeAs(NodeOf(Impl)) : Type::Unknown; }
+	uint32_t Value::Length() const { return Impl ? GJ::LengthAs(NodeOf(Impl)) : 0u; }
+
+	Value Value::operator[](const std::string& Key)
+	{
+		return Impl ? ValueAccess::Adopt(GJ::IndexKey(Key, NodeOf(Impl))) : Value(EmptyTag{});
+	}
+
+	Value Value::operator[](int32_t Index) const
+	{
+		return Impl ? ValueAccess::Adopt(GJ::IndexAt(Index, NodeOf(Impl))) : Value(EmptyTag{});
+	}
+
+	Value Value::Get(const std::string& Key) const
+	{
+		return Impl ? ValueAccess::Adopt(GJ::GetAs(Key, NodeOf(Impl))) : Value(EmptyTag{});
+	}
+
+	Value Value::Get(const std::string& Key, const Value& Default) const
+	{
+		if (not Impl or not Default.Impl)
+		{
+			Value Found = Get(Key);
+			return Found.IsValid() ? Found : Default;
+		}
+		return ValueAccess::Adopt(GJ::GetDefaultAs(Key, *NodeOf(Default.Impl), NodeOf(Impl)));
+	}
+
+	bool Value::HasKey(const std::string& Key) const { return Impl and GJ::HasKeyAs(Key, NodeOf(Impl)); }
+	std::vector<std::string> Value::GetKeys() const { return Impl ? GJ::CollectKeys(NodeOf(Impl)) : std::vector<std::string>(); }
+
+	Value& Value::Assign(const Value& Other)
+	{
+		if (not Impl) Impl = new GJ::Value();
+		CopyInto(NodeOf(Impl), Other);
+		return *this;
+	}
+
+	void Value::Add(const Value& Item)
+	{
+		if (not Impl or not Item.Impl) return;
+		NodeOf(Item.Impl)->AddRef();
+		GJ::AddAs(NodeOf(Item.Impl), NodeOf(Impl));
+	}
+
+	void Value::Remove(int32_t Index) { if (Impl) GJ::RemoveAtAs(Index, NodeOf(Impl)); }
+	void Value::Remove(const std::string& Key) { if (Impl) GJ::RemoveKeyAs(Key, NodeOf(Impl)); }
+
+	std::string Value::AsString() const { return Impl ? GJ::ToStringAs(NodeOf(Impl)) : std::string(); }
+	int32_t Value::AsInt() const { return Impl ? GJ::ToIntAs(NodeOf(Impl)) : 0; }
+	float Value::AsFloat() const { return Impl ? GJ::ToFloatAs(NodeOf(Impl)) : 0.0f; }
+	double Value::AsDouble() const { return Impl ? GJ::ToDoubleAs(NodeOf(Impl)) : 0.0; }
+	bool Value::AsBool() const { return Impl and GJ::ToBoolAs(NodeOf(Impl)); }
+
+	Value Object() { return ValueAccess::Adopt(GJ::ObjectAs()); }
+	Value Array() { return ValueAccess::Adopt(GJ::ArrayAs()); }
+
+	Value Parse(const std::string& Source)
+	{
+		std::string Error;
+		return Parse(Source, Error);
+	}
+
+	Value Parse(const std::string& Source, std::string& Error)
+	{
+		Error.clear();
+		return ValueAccess::Adopt(GJ::Parse(Source, Error));
+	}
+
+	std::string Write(const Value& Root, bool Pretty) { return GJ::Write(ValueAccess::NodeIn(Root), Pretty); }
+	Value FromFile(const std::string& Filename) { return ValueAccess::Adopt(GJ::FromFileAs(Filename)); }
+	void ToFile(const std::string& Filename, const Value& Root, bool Pretty) { GJ::ToFileAs(Filename, ValueAccess::NodeIn(Root), Pretty); }
 }

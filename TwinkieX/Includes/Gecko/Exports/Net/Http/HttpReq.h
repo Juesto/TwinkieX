@@ -1,5 +1,6 @@
 
 #pragma once
+#include <Gecko/LiveCount.h>
 #include "pch.h"
 #include "Version.h"
 
@@ -52,7 +53,7 @@ class HttpRequestAwaitable;
 class CScriptDictionary;
 
 // A non-blocking HTTP/HTTPS request. For a blocking method, use MakeRawHttpRequest.
-class HttpRequest
+class HttpRequest : public Gecko::LiveCount<HttpRequest>
 {
     bool Done = true;
     bool Started = false;

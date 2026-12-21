@@ -3,6 +3,7 @@
 #include <Utils/Offsets.h>
 #include <atomic>
 #include <imgui/imgui.h>
+#include <Twinkie/TwinkSettings/TwinkSettings.h>
 
 namespace TwinkIoState
 {
@@ -15,7 +16,7 @@ namespace TwinkIoState
 
 void TwinkIo::Sync()
 {
-    bool Capturing = ImGui::GetCurrentContext() != nullptr and TwinkUiState::RenderUi;
+    bool Capturing = ImGui::GetCurrentContext() != nullptr and TwinkSettings::IsOverlayVisible();
     TwinkIoState::BlockKeyboard.store(Capturing and ImGui::GetIO().WantCaptureKeyboard, std::memory_order_relaxed);
     TwinkIoState::BlockMouse.store(Capturing and ImGui::GetIO().WantCaptureMouse, std::memory_order_relaxed);
 }

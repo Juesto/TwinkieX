@@ -1,4 +1,6 @@
 !include "MUI2.nsh"
+!include "Redist.nsh"
+!include "Plugins.nsh"
 
 Name "TwinkieX for TMCN"
 OutFile "Output/TwinkieXTMCN.exe"
@@ -22,6 +24,8 @@ Section ""
     File "..\ReleaseDeps\TMCN\TrackmaniaCN.exe"
     File "..\ReleaseDeps\TMCN\TrackmaniaUS.exe"
     File "..\ReleaseDeps\TMCN\README.txt"
+    !insertmacro InstallRedist x64
+    !insertmacro InstallPlugins
     SetOutPath "$DOCUMENTS\TwinkieX\"
     File /r "..\ReleaseDeps\DocumentsFolder\Fonts"
 SectionEnd

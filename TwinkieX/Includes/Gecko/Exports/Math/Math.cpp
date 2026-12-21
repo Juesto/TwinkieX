@@ -170,7 +170,8 @@ namespace Gecko::Exports::Math
 		for (int i = 0; i < SizeOf<V>; i++)
 		{
 			if (i) Out += ", ";
-			Out += std::format("{}", Elems(Self)[i]);
+			if constexpr (std::is_floating_point_v<std::remove_cvref_t<decltype(Elems(Self)[i])>>) Out += std::format("{:g}", Elems(Self)[i]);
+			else Out += std::format("{}", Elems(Self)[i]);
 		}
 		return Out + ">";
 	}
@@ -412,7 +413,7 @@ namespace Gecko::Exports::Math
 
 	// Quaternions, matching glm's
 
-	static void QuatConstructIdentity(quat* Self) { *Self = { 0, 0, 0, 1 }; }
+	static void QuatConstructZero(quat* Self) { *Self = { 0, 0, 0, 0 }; }
 
 	// Pitch (x), yaw (y) and roll (z), in radians
 	static void QuatConstructEuler(const vec3& Euler, quat* Self)
@@ -490,8 +491,9 @@ namespace Gecko::Exports::Math
 	static quat QuatMulQuat(const quat& Other, const quat& Self) { return QuatMul(Self, Other); }
 	static quat QuatMulQuatReversed(const quat& Other, const quat& Self) { return QuatMul(Other, Self); }
 	static vec3 QuatMulVec3(const vec3& V, const quat& Self) { return QuatRotate(Self, V); }
-	static vec3 Vec3MulQuat(const vec3& V, const quat& Self) { return QuatRotate(QuatInverse(Self), V); }
-	static vec3 QuatXYZ(const quat& Self) { return { Self.x, Self.y, Self.z }; }
+	static vec3 Vec3MulQuat(const vec3& V, const quat& Self) { return QuatRotate(Self, V); }
+	static vec3 QuatAxis(const quat& Self);
+	static vec3 QuatXYZ(const quat& Self) { return QuatAxis(Self); }
 
 	static quat QuatNormalized(const quat& Self)
 	{
@@ -551,7 +553,7 @@ namespace Gecko::Exports::Math
 	static float Angle(const V& A, const V& B)
 	{
 		float Lengths = Length(A) * Length(B);
-		if (Lengths == 0.0f) return 0.0f;
+		if (Lengths == 0.0f) return std::acos(0.0f);
 		float Cos = Dot(A, B) / Lengths;
 		return std::acos(Cos < -1.0f ? -1.0f : (Cos > 1.0f ? 1.0f : Cos));
 	}
@@ -1408,7 +1410,7 @@ namespace Gecko::Exports::Math
 	since   v1.0.0
 	!CompatMeta
 	*/
-	MATH_CONSTRUCT("quat", "void f()", QuatConstructIdentity);
+	MATH_CONSTRUCT("quat", "void f()", QuatConstructZero);
 	MATH_CONSTRUCT("quat", "void f(const vec3&in euler)", QuatConstructEuler);
 	MATH_CONSTRUCT("quat", "void f(const vec3&in axis, float angle)", QuatConstructAxisAngle);
 	MATH_CONSTRUCT("quat", "void f(float x, float y, float z, float w)", (ConstructFrom<quat, float, float, float, float>));
@@ -1564,8 +1566,8 @@ namespace Gecko::Exports::Math
 
 	static float RoundDecimals(float F, int Decimals)
 	{
-		double Scale = std::pow(10.0, Decimals);
-		return (float)(std::round(F * Scale) / Scale);
+		float Scale = std::pow(10.0f, (float)Decimals);
+		return std::round(F * Scale) / Scale;
 	}
 
 	static float RandFloat(float Min, float Max)
@@ -1580,15 +1582,24 @@ namespace Gecko::Exports::Math
 		return std::uniform_int_distribution<int>(Min, Max - 1)(Rng());
 	}
 
-	static float InvLerpFloat(const float& Min, const float& Max, const float& Value) { return Max == Min ? 0.0f : (Value - Min) / (Max - Min); }
-	static float InvLerpInt(const int& Min, const int& Max, const int& Value) { return Max == Min ? 0.0f : float(Value - Min) / float(Max - Min); }
+	static float InvLerpFloat(const float& Min, const float& Max, const float& Value) { return (Value - Min) / (Max - Min); }
+	static float InvLerpInt(const int& Min, const int& Max, const int& Value) { return float(Value - Min) / float(Max - Min); }
 	static float LerpFloat(const float& Min, const float& Max, float X) { return Min + (Max - Min) * X; }
 	static int MinInt(int X, int Y) { return X < Y ? X : Y; }
 	static float MinFloat(float X, float Y) { return X < Y ? X : Y; }
 	static int MaxInt(int X, int Y) { return X > Y ? X : Y; }
 	static float MaxFloat(float X, float Y) { return X > Y ? X : Y; }
-	static int ClampInt(int X, int Min, int Max) { return X < Min ? Min : X > Max ? Max : X; }
-	static float ClampFloat(float X, float Min, float Max) { return X < Min ? Min : X > Max ? Max : X; }
+	static constexpr const char* IllegalClamp = "Illegal clamp: min must be less than or equal to max";
+	static int ClampInt(int X, int Min, int Max)
+	{
+		if (Min > Max) { SetScriptException(IllegalClamp); return X; }
+		return X < Min ? Min : X > Max ? Max : X;
+	}
+	static float ClampFloat(float X, float Min, float Max)
+	{
+		if (Min > Max) { SetScriptException(IllegalClamp); return X; }
+		return X < Min ? Min : X > Max ? Max : X;
+	}
 	static bool IsNaN(float F) { return std::isnan(F); }
 	static bool IsInf(float F) { return std::isinf(F); }
 	static uint16_t SwapBytes16(uint16_t V) { return _byteswap_ushort(V); }

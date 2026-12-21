@@ -559,6 +559,7 @@ namespace Veridian
             std::unordered_map<std::string, VSetting> Values;
             std::vector<std::string> Order;
             std::string FacingName;
+            std::string Category;
             std::function<void()> Render = nullptr;
             std::function<bool()> Visible = nullptr;
         };
@@ -599,6 +600,12 @@ namespace Veridian
     void UnregisterSection(const std::string& Section);
     void RegisterSection(const std::string& Section, std::string FacingName, std::function<void()> Render, std::function<bool()> Visible = nullptr);
     void SetActiveSection(std::string Section);
+    std::string GetActiveSection();
+    void SetSectionCategory(const std::string& Section, std::string Category);
+    std::string GetSectionCategory(const std::string& Section);
+    std::string GetSectionFacingName(const std::string& Section);
+    std::vector<std::string> GetSectionOrder();
+    bool IsSectionVisible(const std::string& Section);
 
     void RenderSetting(VSetting& Setting);
     void RenderSetting(std::string Section, std::string Name);

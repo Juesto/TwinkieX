@@ -13,17 +13,20 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 // Class definition for the TwinkUi class, along with module headers.
 #include <Twinkie/TwinkUi/TwinkUi.h>
 
-// Discord
-#include <DiscordGameSDK/DiscordStuff.h>
-
 // Gecko, the angelscript scripting engine
 #include <Gecko/Gecko.h>
 #include <Gecko/GameCallbacks.h>
+#include <Gecko/Exports/Audio/Audio.h>
+#include <Gecko/Exports/Discord/Discord.h>
+#include <Gecko/Exports/Tests/Tests.h>
 
 #include <Twinkie/TwinkNotifications/TwinkNotifications.h>
 #include <Twinkie/TwinkNvg/TwinkNvg.h>
 #include <Gecko/Exports/imgui/Texture/Texture.h>
 #include <Twinkie/Twinkie.h>
+#include <Twinkie/TwinkMenus/TwinkMenus.h>
+#include <Twinkie/TwinkModules/TwinkModules.h>
+#include <Utils/Folders.h>
 
 // Namespace
 
@@ -39,6 +42,7 @@ namespace TwinkUiState
 
 	// The original window process definition for the window.
 	WNDPROC oWndProc = 0;
+	bool ShutDown = false;
 
 	// Handle to the game window.
 	HWND Window = 0;
@@ -80,21 +84,13 @@ namespace TwinkUiState
 
 __declspec(noinline) TwinkUi::TwinkUi(TwinkTrackmania& TrackmaniaMgr)
 {
-	wchar_t* Buffer = nullptr;
-	SHGetKnownFolderPath(FOLDERID_Documents, 0, NULL, (wchar_t**)&Buffer);
-
-	if (not Buffer) throw;
-
-	DocumentsFolderPath = Buffer;
-	CoTaskMemFree(Buffer);
+	DocumentsFolderPath = Folders::Documents();
+	if (DocumentsFolderPath.empty()) throw;
 
 	Veridian::InitContext(DocumentsFolderPath / "TwinkieX\\Twinkie.ini");
 
 	// Set the trackmania manager reference for later use
 	this->TrackmaniaMgr = &TrackmaniaMgr;
-
-	// TODO: Make a loggert for discord RP
-	this->DiscordMgr = new TwinkDiscordRP(TrackmaniaMgr);
 }
 
 __declspec(noinline) TwinkUi::~TwinkUi()
@@ -112,29 +108,34 @@ __declspec(noinline) TwinkUi::~TwinkUi()
 		delete Module;
 	}
 
-	delete DiscordMgr;
-
 	if (FilePicker) delete FilePicker;
 }
 
 // END Behaviors
 
 // Methods
+void TwinkUi::ApplyIoConfig()
+{
+	ImGuiIO& Io = ImGui::GetIO();
+	if (EnableWindowDocking) Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+	else Io.ConfigFlags &= ~ImGuiConfigFlags_DockingEnable;
+	Io.ConfigDockingWithShift = EnableWindowDockingWithShift;
+}
+
 void TwinkUi::Render()
 {
 	using namespace ImGui;
 	static bool StartupPopupShown = false;
 
-	ImGuiIO& Io = GetIO();
-	if (EnableWindowDocking) Io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-	else Io.ConfigFlags &= ~ImGuiConfigFlags_DockingEnable;
-	Io.ConfigDockingWithShift = EnableWindowDockingWithShift;
+	TwinkSettings::Tick();
+	TwinkMenus::Tick();
 
 	Gecko::TheScriptManager->RunAll(Gecko::CallbackType::Main);
 	Gecko::TheScriptManager->RunAll(Gecko::CallbackType::Update, [](asIScriptContext* Ctx)
 	{
 		Ctx->SetArgFloat(0, GetIO().DeltaTime * 1000.0f);
 	});
+	TwinkModules::Tick(GetIO().DeltaTime * 1000.0f);
 
 	IoMgr.Sync();
 
@@ -145,7 +146,7 @@ void TwinkUi::Render()
 		LastSaveTime = GetTime();
 	}
 
-	if (IsKeyPressed(ImGuiKey_F3, false))
+	if (TwinkSettings::IsOverlayKeyPressed())
 	{
 		TwinkUiState::RenderUi = !TwinkUiState::RenderUi;
 	}
@@ -164,74 +165,28 @@ void TwinkUi::Render()
 
 	if (not StartupPopupShown)
 	{
-		ShowNotification(std::format("Twinkie\\$f0fX\\$g for {} (" TWINKIEX_VERSION ")", GetGameFullName()), "Press F3 to show UI.");
+		ShowNotification(std::format("Twinkie\\$f0fX\\$g for {} (" TWINKIEX_VERSION ")", GetGameFullName()), std::format("Press {} to show UI.", TwinkSettings::OverlayKeyName()));
 		StartupPopupShown = true;
 	}
 
 	Gecko::TheScriptManager->RunAll(Gecko::CallbackType::RenderEarly);
+	TwinkModules::RenderEarly();
 
-	if (TwinkUiState::RenderUi)
+	if (TwinkSettings::IsOverlayVisible())
 	{
 		if (BeginMainMenuBar())
 		{
 			PushItemFlag(ImGuiItemFlags_AutoClosePopups, false);
 
-			if (BeginMenu("\\$f0fTwinkie##Twinkie"))
-			{
-				if (MenuItem("Include module"))
-				{
-					if (FilePicker)
-					{
-						delete FilePicker;
-						FilePicker = nullptr;
-					}
-
-					FilePicker = new TwinkFilePicker(TwinkFilePicker::FilePickerPurpose::PickModule, DocumentsFolderPath / "TwinkieX\\Fonts");
-				}
-				if (MenuItem("Settings", "", ShowSettings))
-				{
-					ShowSettings = !ShowSettings;
-				}
-				if (MenuItem("Logs", "", Logger.Visible))
-				{
-					Logger.Visible = !Logger.Visible;
-				}
-				if (BeginMenu("Modules"))
-				{
-					for (auto& Module : this->Modules)
-					{
-						if (MenuItem(Module->Name, "", Module->Enabled))
-						{
-							Module->Enabled = !Module->Enabled;
-						}
-					}
-					ImGui::EndMenu();
-				}
-
-				ImGui::EndMenu();
-			}
-
-			Gecko::TheScriptManager->RenderDevMenu();
-
-			if (BeginMenu("Modules##Twinkie"))
-			{
-				for (auto& Module : this->Modules)
-				{
-					if (!Module->Enabled) continue;
-
-					Module->RenderMenu();
-				}
-
-				Gecko::TheScriptManager->RunAll(Gecko::CallbackType::RenderMenu);
-
-				ImGui::EndMenu();
-			}
+			TwinkMenus::RenderMainMenus();
 
 			for (auto& Module : this->Modules)
 			{
 				if (!Module->Enabled) continue;
 
+				IModule* Previous = TwinkModules::SetCurrent(Module);
 				Module->RenderMenuMain();
+				TwinkModules::SetCurrent(Previous);
 			}
 
 			Gecko::TheScriptManager->RunAll(Gecko::CallbackType::RenderMenuMain);
@@ -244,6 +199,8 @@ void TwinkUi::Render()
 		}
 	}
 
+	Gecko::Exports::Tests::RenderResults();
+
 	if (Gecko::TheScriptManager->SettingsOpenRequested)
 	{
 		Gecko::TheScriptManager->SettingsOpenRequested = false;
@@ -251,14 +208,7 @@ void TwinkUi::Render()
 		SetNextWindowFocus();
 	}
 
-	if (ShowSettings)
-	{
-		if (Begin("Settings##Twinkie", &ShowSettings, TwinkUiState::DefaultWindowFlags()))
-		{
-			Veridian::RenderAll("Twinkie");
-		}
-		End();
-	}
+	TwinkSettings::RenderWindow(ShowSettings);
 
 	if (SettingsWereShown && !ShowSettings) Gecko::TheScriptManager->SaveSettings();
 	SettingsWereShown = ShowSettings;
@@ -267,15 +217,20 @@ void TwinkUi::Render()
 	{
 		if (!Module->Enabled) continue;
 
+		IModule* Previous = TwinkModules::SetCurrent(Module);
 		Module->Render();
-		if (TwinkUiState::RenderUi) Module->RenderInterface();
+		if (TwinkSettings::IsOverlayVisible()) Module->RenderInterface();
+		TwinkModules::SetCurrent(Previous);
 	}
 
 	Gecko::TheScriptManager->RunAll(Gecko::CallbackType::Render);
-	if (TwinkUiState::RenderUi) Gecko::TheScriptManager->RunAll(Gecko::CallbackType::RenderInterface);
+	if (TwinkSettings::IsOverlayVisible()) Gecko::TheScriptManager->RunAll(Gecko::CallbackType::RenderInterface);
 
 	TwinkUiState::RenderNotifications();
 	Gecko::TheScriptManager->ProcessPendingPluginChanges();
+	Gecko::Exports::Audio::Tick();
+	Gecko::Exports::Discord::Tick();
+	TwinkSettings::EndFrame();
 	ImGui::EndFormattingGroup();
 
 	if (Font) PopFont();
@@ -319,10 +274,14 @@ void TwinkUi::Render()
 			FilePicker = nullptr;
 		}
 	}
-
-	DiscordMgr->Update();
 }
 
+
+void TwinkUi::PickModule()
+{
+	delete FilePicker;
+	FilePicker = new TwinkFilePicker(TwinkFilePicker::FilePickerPurpose::PickModule, Folders::Ensure(DocumentsFolderPath / "TwinkieX" / "Modules"));
+}
 
 int TwinkUi::GetDefaultWindowFlags() const
 {
@@ -345,7 +304,7 @@ ImFont* TwinkUi::AddFont(const char* Path)
 
 void TwinkUi::MergeIcons()
 {
-	std::filesystem::path IconsPath = DocumentsFolderPath / L"TwinkieX\\Fonts\\ManiaIcons.ttf";
+	std::filesystem::path IconsPath = Folders::Ensure(DocumentsFolderPath / L"TwinkieX\\Fonts") / L"ManiaIcons.ttf";
 
 	std::error_code Error;
 	if (not std::filesystem::exists(IconsPath, Error)) return;
@@ -461,13 +420,14 @@ static bool RunInputCallbacks(UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	auto Button = [&](bool Down, int Index)
 	{
+		bool ModuleBlocked = TwinkModules::MouseButton(Down, Index, X, Y);
 		return Run(CallbackType::OnMouseButton_VoidReturn, CallbackType::OnMouseButton_InputBlockingReturn, [&](asIScriptContext* Ctx)
 		{
 			Ctx->SetArgByte(0, Down);
 			Ctx->SetArgDWord(1, (asDWORD)Index);
 			Ctx->SetArgDWord(2, (asDWORD)X);
 			Ctx->SetArgDWord(3, (asDWORD)Y);
-		});
+		}) || ModuleBlocked;
 	};
 
 	auto Wheel = [&](int& Remainder, bool Horizontal)
@@ -477,11 +437,12 @@ static bool RunInputCallbacks(UINT uMsg, WPARAM wParam, LPARAM lParam)
 		if (!Notches) return false;
 		Remainder -= Notches * WHEEL_DELTA;
 
+		bool ModuleBlocked = TwinkModules::MouseWheel(Horizontal ? Notches : 0, Horizontal ? 0 : Notches);
 		return Run(CallbackType::OnMouseWheel_VoidReturn, CallbackType::OnMouseWheel_InputBlockingReturn, [&](asIScriptContext* Ctx)
 		{
 			Ctx->SetArgDWord(0, (asDWORD)(Horizontal ? Notches : 0));
 			Ctx->SetArgDWord(1, (asDWORD)(Horizontal ? 0 : Notches));
-		});
+		}) || ModuleBlocked;
 	};
 
 	static int VerticalRemainder = 0;
@@ -495,11 +456,12 @@ static bool RunInputCallbacks(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case WM_SYSKEYUP:
 	{
 		bool Down = uMsg == WM_KEYDOWN || uMsg == WM_SYSKEYDOWN;
+		bool ModuleBlocked = TwinkModules::KeyPress(Down, (int)wParam);
 		return Run(CallbackType::OnKeyPress_VoidReturn, CallbackType::OnKeyPress_InputBlockingReturn, [&](asIScriptContext* Ctx)
 		{
 			Ctx->SetArgByte(0, Down);
 			Ctx->SetArgDWord(1, (asDWORD)wParam);
-		});
+		}) || ModuleBlocked;
 	}
 	case WM_LBUTTONDOWN:
 	case WM_LBUTTONDBLCLK:
@@ -522,6 +484,7 @@ static bool RunInputCallbacks(UINT uMsg, WPARAM wParam, LPARAM lParam)
 	case WM_XBUTTONUP:
 		return Button(false, GET_XBUTTON_WPARAM(wParam) == XBUTTON1 ? 3 : 4);
 	case WM_MOUSEMOVE:
+		TwinkModules::MouseMove(X, Y);
 		Manager->RunAll(CallbackType::OnMouseMove, [&](asIScriptContext* Ctx)
 		{
 			Ctx->SetArgDWord(0, (asDWORD)X);
@@ -587,10 +550,12 @@ static LRESULT __stdcall WndProc(const HWND hWnd, UINT uMsg, WPARAM wParam, LPAR
 		break;
 	}
 
+	if (TwinkUiState::ShutDown) return CallWindowProc(TwinkUiState::oWndProc, hWnd, uMsg, wParam, lParam);
+
 	ImGui_ImplWin32_WndProcHandler(hWnd, uMsg, wParam, lParam);
 
 	ImGuiIO& io = ImGui::GetIO();
-	if (TwinkUiState::RenderUi)
+	if (TwinkSettings::IsOverlayVisible())
 	{
 		if (io.WantCaptureKeyboard && (uMsg >= WM_KEYFIRST && uMsg <= WM_KEYLAST))
 			return TRUE;
@@ -616,6 +581,7 @@ void InitImGui(DirectXDevice* Device)
 	ImGuiIO& ImGuiIo = ImGui::GetIO();
 
 	ImGuiIo.IniFilename = ImGuiIniFilePath.c_str();
+	TwinkSettings::ResetUiSettingsIfRequested();
 
 	// The default font, with the icons merged into it
 	ImGuiIo.Fonts->AddFontDefault();
@@ -659,7 +625,7 @@ static long __stdcall hkPresent(LPDIRECT3DDEVICE9 pDevice, LPVOID A, LPVOID B, H
 		LoggertTwink.print(u8"Overlay initialized");
 	}
 
-	if (pDevice->TestCooperativeLevel() != D3D_OK) return TwinkUiState::oPresent(pDevice, A, B, C, D);
+	if (TwinkUiState::ShutDown or pDevice->TestCooperativeLevel() != D3D_OK) return TwinkUiState::oPresent(pDevice, A, B, C, D);
 	TwinkNvg::Init();
 
 	IDirect3DStateBlock9* pStateBlock = NULL;
@@ -673,6 +639,7 @@ static long __stdcall hkPresent(LPDIRECT3DDEVICE9 pDevice, LPVOID A, LPVOID B, H
 		pDevice->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);
 		pDevice->SetTextureStageState(0, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_DISABLE);
 
+		TwinkUiState::UiMgr->ApplyIoConfig();
 		ImGui_ImplDX9_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
@@ -740,6 +707,7 @@ void InitImGui(DirectXContext* Context, DirectXDevice* Device)
 {
 	ImGui::CreateContext();
 	ImPlot::CreateContext();
+	TwinkSettings::ResetUiSettingsIfRequested();
 
 	// The default font, with the icons merged into it
 	ImGui::GetIO().Fonts->AddFontDefault();
@@ -827,7 +795,10 @@ HRESULT __stdcall hkPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT 
 		}
 	}
 
+	if (TwinkUiState::ShutDown) return TwinkUiState::oPresent(pSwapChain, SyncInterval, Flags);
+
 	// Create a new frame
+	TwinkUiState::UiMgr->ApplyIoConfig();
 	ImGui_ImplDX11_NewFrame();
 	ImGui_ImplWin32_NewFrame();
 	ImGui::NewFrame();

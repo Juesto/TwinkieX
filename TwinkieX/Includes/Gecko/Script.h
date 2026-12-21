@@ -34,8 +34,18 @@ namespace Gecko
 		std::vector<uint32_t> LoadCallbackIds;
 		std::vector<std::shared_ptr<PluginSetting>> Settings;
 		std::vector<SettingsTab> SettingsTabs;
+		std::vector<asIScriptFunction*> Tests;
 		SettingsSection SettingsStore;
 		bool Enabled = true;
+		bool Unstable = false;
 		bool Favorite = false;
+		bool FromApplicationFolder = false;
+		bool Deleted = false;
+		double FrameTimeMs = 0.0;
+		double AverageFrameTimeMs = 0.0;
+		double LongestFrameTimeMs = 0.0;
+		uint32_t SlowFrames = 0;
+		bool LaggyWarned = false;
+		double LongFrameWarnedAt = -1.0e9;
 	};
 }

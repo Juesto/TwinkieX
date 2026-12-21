@@ -1,4 +1,6 @@
 !include "MUI2.nsh"
+!include "Redist.nsh"
+!include "Plugins.nsh"
 
 Name "TwinkieX for TM1.0"
 OutFile "Output/TwinkieXTM1.exe"
@@ -19,6 +21,8 @@ Section ""
     File "..\..\Builds\Win32\Release\TwinkieX86.pdb"
     File "..\..\Builds\Win32\Release\dinput8.pdb"
     File "..\ReleaseDeps\TM1\discord_game_sdk.dll"
+    !insertmacro InstallRedist x86
+    !insertmacro InstallPlugins
     SetOutPath "$DOCUMENTS\TwinkieX\"
     File /r "..\ReleaseDeps\DocumentsFolder\Fonts"
 SectionEnd

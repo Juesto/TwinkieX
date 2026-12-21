@@ -83,7 +83,7 @@ namespace Gecko::Exports::ImGui
 		*/
 		RegisterEnum(Engine, "ChildFlags", {
 			{ "None", ImGuiChildFlags_None },
-			{ "Border", ImGuiChildFlags_Border },
+			{ "Border", ImGuiChildFlags_Borders },
 			{ "Borders", ImGuiChildFlags_Borders },
 			{ "AlwaysUseWindowPadding", ImGuiChildFlags_AlwaysUseWindowPadding },
 			{ "ResizeX", ImGuiChildFlags_ResizeX },
@@ -118,8 +118,7 @@ namespace Gecko::Exports::ImGui
 		with    Col
 		as      Col
 		being   enum
-		declare partial
-		reason  DragDropTargetBg is left out, since it's newer than this Dear ImGui
+		declare full
 		since   v1.0.0
 		!CompatMeta
 		*/
@@ -157,9 +156,9 @@ namespace Gecko::Exports::ImGui
 			{ "ResizeGrip", ImGuiCol_ResizeGrip },
 			{ "ResizeGripHovered", ImGuiCol_ResizeGripHovered },
 			{ "ResizeGripActive", ImGuiCol_ResizeGripActive },
-			{ "TabActive", ImGuiCol_TabActive },
-			{ "TabUnfocused", ImGuiCol_TabUnfocused },
-			{ "TabUnfocusedActive", ImGuiCol_TabUnfocusedActive },
+			{ "TabActive", ImGuiCol_TabSelected },
+			{ "TabUnfocused", ImGuiCol_TabDimmed },
+			{ "TabUnfocusedActive", ImGuiCol_TabDimmedSelected },
 			{ "Tab", ImGuiCol_Tab },
 			{ "TabHovered", ImGuiCol_TabHovered },
 			{ "TabSelected", ImGuiCol_TabSelected },
@@ -181,6 +180,7 @@ namespace Gecko::Exports::ImGui
 			{ "TextLink", ImGuiCol_TextLink },
 			{ "TextSelectedBg", ImGuiCol_TextSelectedBg },
 			{ "DragDropTarget", ImGuiCol_DragDropTarget },
+			{ "DragDropTargetBg", ImGuiCol_DragDropTargetBg },
 			{ "UnsavedMarker", ImGuiCol_UnsavedMarker },
 			{ "NavHighlight", ImGuiCol_NavHighlight },
 			{ "NavCursor", ImGuiCol_NavCursor },
@@ -319,7 +319,7 @@ namespace Gecko::Exports::ImGui
 			{ "FramePadding", ImGuiTreeNodeFlags_FramePadding },
 			{ "SpanAvailWidth", ImGuiTreeNodeFlags_SpanAvailWidth },
 			{ "SpanFullWidth", ImGuiTreeNodeFlags_SpanFullWidth },
-			{ "SpanTextWidth", ImGuiTreeNodeFlags_SpanTextWidth },
+			{ "SpanTextWidth", ImGuiTreeNodeFlags_SpanLabelWidth },
 			{ "SpanLabelWidth", ImGuiTreeNodeFlags_SpanLabelWidth },
 			{ "SpanAllColumns", ImGuiTreeNodeFlags_SpanAllColumns },
 			{ "NavLeftJumpsToParent", ImGuiTreeNodeFlags_NavLeftJumpsToParent },
@@ -789,10 +789,10 @@ namespace Gecko::Exports::ImGui
 			{ "MouseX2", ImGuiKey_MouseX2 },
 			{ "MouseWheelX", ImGuiKey_MouseWheelX },
 			{ "MouseWheelY", ImGuiKey_MouseWheelY },
-			{ "ModCtrl", ImGuiKey_ModCtrl },
-			{ "ModShift", ImGuiKey_ModShift },
-			{ "ModAlt", ImGuiKey_ModAlt },
-			{ "ModSuper", ImGuiKey_ModSuper },
+			{ "ModCtrl", ImGuiMod_Ctrl },
+			{ "ModShift", ImGuiMod_Shift },
+			{ "ModAlt", ImGuiMod_Alt },
+			{ "ModSuper", ImGuiMod_Super },
 		});
 
 		/*

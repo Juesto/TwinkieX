@@ -1,7 +1,7 @@
 #pragma once
 
 #include <Twinkie/TwinkLogs/TwinkLogs.h>
-#include <Twinkie/TwinkDiscordRP/TwinkDiscordRP.h>
+#include <Twinkie/TwinkTrackmania/TwinkTrackmania.h>
 #include <Twinkie/TwinkIo/TwinkIo.h>
 #include <Twinkie/TwinkFilePicker/TwinkFilePickerExports.h>
 
@@ -72,6 +72,8 @@ namespace TwinkUiState
 	// Whether the process is exiting, in which case teardown must be skipped
 	extern bool ProcessTerminating;
 
+	extern bool ShutDown;
+
 #ifdef X64
 	// The DirectX11 context.
 	extern DirectXContext* Context;
@@ -101,9 +103,6 @@ public:
 
 	// The IO manager
 	TwinkIo IoMgr;
-
-	// The Discord Rich Presence manager, managed by this class
-	TwinkDiscordRP* DiscordMgr = nullptr;
 
 	std::vector<IModule*> Modules = {};
 
@@ -138,6 +137,7 @@ public:
 	bool EnableWindowDockingWithShift = false;
 
 	int GetDefaultWindowFlags() const;
+	void PickModule();
 
 	TwinkLogs Logger;
 
@@ -151,6 +151,7 @@ public:
 	// Methods
 	// imgui render calls are allowed here
 	void Render();
+	void ApplyIoConfig();
 
 	// Updates the internal hooks to be up-to-date
 	void Update(std::filesystem::path DocumentsFolderPath);

@@ -57,8 +57,13 @@
 // dear ImGui
 // No idea why this define is needed
 #define IMGUI_DEFINE_MATH_OPERATORS
+#ifdef TWINKIEX_EXPORTS
 #define IMGUI_API __declspec(dllexport)
 #define IMPLOT_API __declspec(dllexport)
+#else
+#define IMGUI_API __declspec(dllimport)
+#define IMPLOT_API __declspec(dllimport)
+#endif
 
 // Disable all warnings emmitted by dear ImGui
 #pragma warning(disable : 4191 4582 4774 5219)

@@ -6,6 +6,8 @@ namespace Gecko::Exports::ImGui
 	void Registrar(asIScriptEngine*);
 }
 
+std::vector<std::string> ListScriptFonts();
+
 // UI::Font
 class ScriptFont
 {

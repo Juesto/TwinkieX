@@ -7,6 +7,9 @@
 #include <angelscript/sdk/add_on/scripthelper/scripthelper.h>
 #include <angelscript/sdk/add_on/scriptdictionary/scriptdictionary.h>
 #include <Gecko/Exports/Json/ExportJson.h>
+#include <ModuleApi/Global.h>
+#include <ModuleApi/Coroutines.h>
+#include <Modules/IModule.h>
 #include <shellapi.h>
 
 namespace Gecko::Exports::Global
@@ -129,6 +132,25 @@ namespace Gecko::Exports::Global
 		return std::filesystem::path((const char8_t*)Utf8.c_str()).wstring();
 	}
 
+	static bool OpenUrl(const std::string& Url)
+	{
+		if (not Url.starts_with("http://") and not Url.starts_with("https://")) return false;
+		ShellExecuteW(nullptr, L"open", Wide(Url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		return true;
+	}
+
+	static bool ExplorePath(const std::string& Path)
+	{
+		std::filesystem::path Target((const char8_t*)Path.c_str());
+		std::error_code Error;
+		std::wstring Arguments;
+		if (std::filesystem::is_directory(Target, Error)) Arguments = L"\"" + Target.wstring() + L"\"";
+		else if (std::filesystem::exists(Target, Error)) Arguments = L"/select,\"" + Target.wstring() + L"\"";
+		else return false;
+		ShellExecuteW(nullptr, L"open", L"explorer.exe", Arguments.c_str(), nullptr, SW_SHOWNORMAL);
+		return true;
+	}
+
 	/*
 	!CompatMeta
 	for     Global
@@ -142,28 +164,15 @@ namespace Gecko::Exports::Global
 	*/
 	static void OpenBrowserURL(const std::string& Url)
 	{
-		if (not Url.starts_with("http://") and not Url.starts_with("https://"))
-		{
-			if (auto Ctx = asGetActiveContext()) Ctx->SetException("OpenBrowserURL only opens http:// and https:// URLs");
-			return;
-		}
-		ShellExecuteW(nullptr, L"open", Wide(Url).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+		if (OpenUrl(Url)) return;
+		if (auto Ctx = asGetActiveContext()) Ctx->SetException("OpenBrowserURL only opens http:// and https:// URLs");
 	}
 	GLOBAL_EXPORT("void OpenBrowserURL(const string&in url)", OpenBrowserURL);
 
 	static void OpenExplorerPath(const std::string& Path)
 	{
-		std::filesystem::path Target((const char8_t*)Path.c_str());
-		std::error_code Error;
-		std::wstring Arguments;
-		if (std::filesystem::is_directory(Target, Error)) Arguments = L"\"" + Target.wstring() + L"\"";
-		else if (std::filesystem::exists(Target, Error)) Arguments = L"/select,\"" + Target.wstring() + L"\"";
-		else
-		{
-			if (auto Ctx = asGetActiveContext()) Ctx->SetException(("There is nothing at " + Path).c_str());
-			return;
-		}
-		ShellExecuteW(nullptr, L"open", L"explorer.exe", Arguments.c_str(), nullptr, SW_SHOWNORMAL);
+		if (ExplorePath(Path)) return;
+		if (auto Ctx = asGetActiveContext()) Ctx->SetException(("There is nothing at " + Path).c_str());
 	}
 	GLOBAL_EXPORT("void OpenExplorerPath(const string&in path)", OpenExplorerPath);
 
@@ -189,16 +198,6 @@ namespace Gecko::Exports::Global
 	GLOBAL_EXPORT("void PrintActiveContextStack(bool error = false)", PrintActiveContextStack);
 
 
-	/*
-	!CompatMeta
-	for     Global
-	with    bool OpenplanetHasFullPermissions()
-	with    bool OpenplanetHasPaidPermissions()
-	being   function
-	declare full
-	since   v1.0.0
-	!CompatMeta
-	*/
 	static bool OpenplanetHasPermissions()
 	{
 		return true;
@@ -266,8 +265,8 @@ namespace Gecko::Exports::Global
 		case asTYPEID_UINT16: return std::to_string(*(const uint16_t*)Ref);
 		case asTYPEID_UINT32: return std::to_string(*(const uint32_t*)Ref);
 		case asTYPEID_UINT64: return std::to_string(*(const uint64_t*)Ref);
-		case asTYPEID_FLOAT:  return std::format("{}", *(const float*)Ref);
-		case asTYPEID_DOUBLE: return std::format("{}", *(const double*)Ref);
+		case asTYPEID_FLOAT:  return std::format("{:g}", *(const float*)Ref);
+		case asTYPEID_DOUBLE: return std::format("{:g}", *(const double*)Ref);
 		default: break;
 		}
 
@@ -279,7 +278,7 @@ namespace Gecko::Exports::Global
 			int Value = *(const int*)Ref;
 			for (asUINT i = 0; i < Type->GetEnumValueCount(); i++)
 			{
-				int EnumValue = 0;
+				asINT64 EnumValue = 0;
 				const char* Name = Type->GetEnumValueByIndex(i, &EnumValue);
 				if (EnumValue == Value) return Name;
 			}
@@ -1377,4 +1376,27 @@ namespace Gecko::Exports::Global
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX
+{
+	namespace GG = Gecko::Exports::Global;
+
+	static std::u8string ModuleMessage(const std::string& Message)
+	{
+		IModule* Module = TwinkieX::CurrentModule();
+		std::string Text = std::format("[{}] {}", Module ? Module->ID : "?", Message);
+		return std::u8string(Text.begin(), Text.end());
+	}
+
+	void Trace(const std::string& Message) { LoggertAngelscript.trace(ModuleMessage(Message)); }
+	void Print(const std::string& Message) { LoggertAngelscript.print(ModuleMessage(Message)); }
+	void Warn(const std::string& Message) { LoggertAngelscript.warn(ModuleMessage(Message)); }
+	void Error(const std::string& Message) { LoggertAngelscript.error(ModuleMessage(Message)); }
+
+	std::string GetLocalLogin() { return GG::GetLocalLogin(); }
+	bool OpenBrowserURL(const std::string& Url) { return GG::OpenUrl(Url); }
+	bool OpenExplorerPath(const std::string& Path) { return GG::ExplorePath(Path); }
+	bool OpenplanetHasFullPermissions() { return GG::OpenplanetHasPermissions(); }
+	bool OpenplanetHasPaidPermissions() { return GG::OpenplanetHasPermissions(); }
 }

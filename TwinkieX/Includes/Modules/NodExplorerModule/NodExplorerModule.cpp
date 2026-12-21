@@ -2,6 +2,9 @@
 #include "NodExplorerModule.h"
 #include <Modules/ModuleAutoExport.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
+#include <ModuleApi/Trackmania.h>
+#include <Gecko/Exports/Fids/Fids.h>
+#include <Gecko/Exports/Trackmania/Trackmania.h>
 #include <format>
 #include <array>
 #include <functional>
@@ -102,9 +105,94 @@ static std::string ReadGameString(const CFastString& String)
 	return std::string(CStr, String.GetLength());
 }
 
-static void RenderStringValue(const char* Label, std::string Shown)
+static int ResizeStringCallback(ImGuiInputTextCallbackData* Data)
 {
-	InputText(Label, Shown.data(), Shown.size() + 1, ImGuiInputTextFlags_ReadOnly);
+	if (Data->EventFlag != ImGuiInputTextFlags_CallbackResize) return 0;
+	auto Value = (std::string*)Data->UserData;
+	Value->resize((size_t)Data->BufTextLen);
+	Data->Buf = Value->data();
+	return 0;
+}
+
+static bool InputGameString(const char* Label, std::string& Value, bool ReadOnly)
+{
+	ImGuiInputTextFlags Flags = ImGuiInputTextFlags_CallbackResize;
+	if (ReadOnly) Flags |= ImGuiInputTextFlags_ReadOnly;
+	return InputText(Label, Value.data(), Value.capacity() + 1, Flags, ResizeStringCallback, &Value);
+}
+
+static void PreviewGameString(const std::string& Value)
+{
+	if (Value.empty())
+	{
+		TextDisabled("(empty)");
+		return;
+	}
+
+	TextTrackmania(Value.c_str(), TrackmaniaText::TextSyntax::Game);
+}
+
+static uint32_t ValueElementSize(CMwMemberInfo::EType Type)
+{
+	using enum CMwMemberInfo::EType;
+	switch (Type)
+	{
+	case BOOL:
+	case INT:
+	case NATURAL:
+	case REAL:
+	case ENUM:
+	case ID:
+		return 4;
+	case VEC2:
+		return 8;
+	case VEC3:
+	case COLOR:
+		return 12;
+	case VEC4:
+	case QUAT:
+		return 16;
+	case ISO3:
+		return 24;
+	case ISO4:
+		return 48;
+	case STRING:
+		return (uint32_t)CFastString::GetSize();
+	case STRINGINT:
+		return (uint32_t)CFastStringInt::GetSize();
+#ifdef X64
+	case INT2:
+	case NAT2:
+		return 8;
+	case INT3:
+	case NAT3:
+		return 12;
+	case NAT8:
+	case INT8:
+	case ENUM8:
+		return 1;
+	case NAT16:
+	case INT16:
+	case ENUM16:
+		return 2;
+	case RGBACOLOR:
+		return 4;
+#endif
+	default:
+		return 0;
+	}
+}
+
+static void EditMatrixRows(const std::string& Label, float* Values, int Rows, int Columns)
+{
+	if (not TreeNodeEx(Label.c_str(), ImGuiTreeNodeFlags_DrawLinesFull)) return;
+	for (int Row = 0; Row < Rows; Row++)
+	{
+		PushID(Row);
+		InputScalarN("##Row", ImGuiDataType_Float, Values + Row * Columns, Columns, nullptr, nullptr, "%.3f");
+		PopID();
+	}
+	TreePop();
 }
 
 namespace
@@ -190,6 +278,7 @@ namespace
 		case ArrayKind::FastArray:
 #ifdef X64
 		case ArrayKind::SArray:
+		case ArrayKind::ArrayInPlaceDyn:
 #endif
 		{
 			auto FastArray = (CFastArrayGen*)Array;
@@ -367,7 +456,10 @@ bool NodExplorerModule::RenderArrayMember(CMwNod* Nod, CMwMemberInfo* MemberInfo
 		return true;
 	}
 
-	uint32_t ElementSize = (uint32_t)sizeof(CMwNod*);
+	bool ElementIsValue = not (ElementIsNod or ElementNeedsClass);
+	uint32_t ValueSize = ElementIsValue ? ValueElementSize(Type.Element) : 0;
+
+	uint32_t ElementSize = ValueSize ? ValueSize : (uint32_t)sizeof(CMwNod*);
 #ifdef X64
 	if (ElementIsInline and ElementClass) ElementSize = ElementClass->Size;
 #endif
@@ -379,9 +471,16 @@ bool NodExplorerModule::RenderArrayMember(CMwNod* Nod, CMwMemberInfo* MemberInfo
 		return true;
 	}
 
+	if (not IsNodImpersistent and View.Count and Gecko::Exports::Trackmania::IsListView(Nod->MwGetClassInfo(), MemberInfo))
+	{
+		TwinkieX::Trackmania::ListView List;
+		Gecko::Exports::Trackmania::ReadList(Nod, MemberInfo, List);
+		View = { (uint8_t*)List.Ptr, List.Count, List.Stride };
+	}
+
 	std::string CountedLabel = std::format("{} [{}]", ArrayLabel, View.Count);
 
-	if (not (ElementIsNod or ElementNeedsClass) or (ElementNeedsClass and not ElementClass))
+	if ((ElementIsValue and not ValueSize) or (ElementNeedsClass and not ElementClass))
 	{
 		Text("%s", CountedLabel.c_str());
 		return true;
@@ -405,7 +504,9 @@ bool NodExplorerModule::RenderArrayMember(CMwNod* Nod, CMwMemberInfo* MemberInfo
 			ElementName = ((CMwMemberInfoClassArray*)MemberInfo)->GetElementNameSingular();
 		}
 
-		for (uint32_t Idx = 0; View.Ptr and Idx < View.Count; Idx++)
+		if (ElementIsValue and View.Ptr) RenderValueArray(Type.Element, View.Ptr, View.Count, View.Stride, ElementName, not EditReadOnly and TwinkTrackmania::IsReadOnly(MemberInfo));
+
+		for (uint32_t Idx = 0; not ElementIsValue and View.Ptr and Idx < View.Count; Idx++)
 		{
 			uint8_t* Element = View.Ptr + (size_t)Idx * View.Stride;
 			std::string ElementLabel = std::format("{}[{}]", ElementName, Idx);
@@ -420,6 +521,295 @@ bool NodExplorerModule::RenderArrayMember(CMwNod* Nod, CMwMemberInfo* MemberInfo
 	}
 
 	PopID();
+	return true;
+}
+
+void NodExplorerModule::RenderArrayValue(CMwMemberInfo::EType Type, uint8_t* Element, const std::string& Label, bool ReadOnly)
+{
+	using enum CMwMemberInfo::EType;
+	const char* ElementLabel = Label.c_str();
+
+	if (ReadOnly)
+	{
+		std::optional<std::string> Formatted = FormatValue(Type, Element, nullptr);
+		if (Formatted)
+		{
+			Text("%s = %s", ElementLabel, Formatted->c_str());
+			if ((Type == STRING or Type == STRINGINT) and BeginPopupContextItem("##Preview"))
+			{
+				PreviewGameString(Type == STRING
+					? ::ReadGameString(*(const CFastString*)Element)
+					: WideToUtf8(((const CFastStringInt*)Element)->GetCStr(), ((const CFastStringInt*)Element)->GetLength()));
+				EndPopup();
+			}
+			return;
+		}
+	}
+
+	switch (Type)
+	{
+	case BOOL:
+	{
+		bool Value = *(uint32_t*)Element != 0;
+		if (Checkbox(ElementLabel, &Value)) *(uint32_t*)Element = Value ? 1U : 0U;
+		break;
+	}
+	case INT:
+		InputScalar(ElementLabel, ImGuiDataType_S32, Element);
+		break;
+	case NATURAL:
+	case ENUM:
+		InputScalar(ElementLabel, ImGuiDataType_U32, Element);
+		break;
+	case REAL:
+		InputScalar(ElementLabel, ImGuiDataType_Float, Element, nullptr, nullptr, "%.3f");
+		break;
+	case ID:
+		InputScalar(ElementLabel, ImGuiDataType_U32, Element, nullptr, nullptr, "0x%08X");
+		SameLine();
+		TextDisabled("%s", Twinkie->GetMwIdName(*(uint32_t*)Element).c_str());
+		break;
+	case VEC2:
+		InputScalarN(ElementLabel, ImGuiDataType_Float, Element, 2, nullptr, nullptr, "%.3f");
+		break;
+	case VEC3:
+		InputScalarN(ElementLabel, ImGuiDataType_Float, Element, 3, nullptr, nullptr, "%.3f");
+		break;
+	case VEC4:
+	case QUAT:
+		InputScalarN(ElementLabel, ImGuiDataType_Float, Element, 4, nullptr, nullptr, "%.3f");
+		break;
+	case COLOR:
+		ColorEdit3(ElementLabel, (float*)Element, ImGuiColorEditFlags_Float);
+		break;
+	case ISO3:
+		EditMatrixRows("iso3 " + Label, (float*)Element, 3, 2);
+		break;
+	case ISO4:
+		EditMatrixRows("iso4 " + Label, (float*)Element, 4, 3);
+		break;
+	case STRING:
+	{
+		auto String = (CFastString*)Element;
+		std::string Value = ::ReadGameString(*String);
+		if (InputGameString(ElementLabel, Value, false)) Gecko::Exports::Trackmania::AssignGameString(String, Value);
+		if (BeginPopupContextItem())
+		{
+			PreviewGameString(Value);
+			EndPopup();
+		}
+		break;
+	}
+	case STRINGINT:
+	{
+		auto String = (CFastStringInt*)Element;
+		std::string Value = WideToUtf8(String->GetCStr(), String->GetLength());
+		if (InputGameString(ElementLabel, Value, false)) Gecko::Exports::Trackmania::AssignGameWString(String, Gecko::Exports::Trackmania::FromUtf8(Value));
+		if (BeginPopupContextItem())
+		{
+			PreviewGameString(Value);
+			EndPopup();
+		}
+		break;
+	}
+#ifdef X64
+	case INT2:
+		InputScalarN(ElementLabel, ImGuiDataType_S32, Element, 2);
+		break;
+	case INT3:
+		InputScalarN(ElementLabel, ImGuiDataType_S32, Element, 3);
+		break;
+	case NAT2:
+		InputScalarN(ElementLabel, ImGuiDataType_U32, Element, 2);
+		break;
+	case NAT3:
+		InputScalarN(ElementLabel, ImGuiDataType_U32, Element, 3);
+		break;
+	case NAT8:
+	case ENUM8:
+		InputScalar(ElementLabel, ImGuiDataType_U8, Element);
+		break;
+	case INT8:
+		InputScalar(ElementLabel, ImGuiDataType_S8, Element);
+		break;
+	case NAT16:
+	case ENUM16:
+		InputScalar(ElementLabel, ImGuiDataType_U16, Element);
+		break;
+	case INT16:
+		InputScalar(ElementLabel, ImGuiDataType_S16, Element);
+		break;
+	case RGBACOLOR:
+		InputScalar(ElementLabel, ImGuiDataType_U32, Element, nullptr, nullptr, "0x%08X");
+		break;
+#endif
+	default:
+		TextDisabled("%s (%s)", ElementLabel, g_MemberTypeNames[Type]);
+		break;
+	}
+}
+
+void NodExplorerModule::RenderValueArray(CMwMemberInfo::EType Type, uint8_t* Ptr, uint32_t Count, uint32_t Stride, const std::string& ElementName, bool ReadOnly)
+{
+	auto RenderAt = [&](uint32_t Idx)
+	{
+		PushID((int)Idx);
+		RenderArrayValue(Type, Ptr + (size_t)Idx * Stride, std::format("{}[{}]", ElementName, Idx), ReadOnly);
+		PopID();
+	};
+
+	bool IsMatrix = Type == CMwMemberInfo::ISO3 or Type == CMwMemberInfo::ISO4;
+	if (IsMatrix and not ReadOnly)
+	{
+		for (uint32_t Idx = 0; Idx < Count; Idx++) RenderAt(Idx);
+		return;
+	}
+
+	ImGuiListClipper Clipper;
+	Clipper.Begin((int)Count);
+	while (Clipper.Step())
+	{
+		for (int Idx = Clipper.DisplayStart; Idx < Clipper.DisplayEnd; Idx++) RenderAt((uint32_t)Idx);
+	}
+}
+
+template<typename T>
+static std::string FormatComponents(const uint8_t* Value, int Count)
+{
+	std::string Out = "<";
+	for (int Idx = 0; Idx < Count; Idx++)
+	{
+		if (Idx) Out += ", ";
+		Out += std::format("{}", ((const T*)Value)[Idx]);
+	}
+	return Out + ">";
+}
+
+static std::string FormatRows(const uint8_t* Value, int Rows, int Columns)
+{
+	std::string Out = "[";
+	for (int Row = 0; Row < Rows; Row++)
+	{
+		if (Row) Out += ", ";
+		Out += FormatComponents<float>(Value + (size_t)Row * (size_t)Columns * sizeof(float), Columns);
+	}
+	return Out + "]";
+}
+
+std::optional<std::string> NodExplorerModule::FormatValue(CMwMemberInfo::EType Type, const uint8_t* Value, CMwMemberInfo* MemberInfo)
+{
+	using enum CMwMemberInfo::EType;
+	switch (Type)
+	{
+	case BOOL:
+		return *Value ? "true" : "false";
+	case INT:
+	case INTRANGE:
+		return std::format("{}", *(const int32_t*)Value);
+	case NATURAL:
+	case NATURALRANGE:
+		return std::format("{}", *(const uint32_t*)Value);
+	case REAL:
+	case REALRANGE:
+		return std::format("{}", *(const float*)Value);
+	case ENUM:
+	{
+		uint32_t EnumValue = *(const uint32_t*)Value;
+#ifdef X64
+		auto MemberAsEnum = (CMwMemberInfoEnum*)MemberInfo;
+		if (MemberInfo and MemberAsEnum->EnumValueNames and EnumValue < (uint32_t)MemberAsEnum->EnumValueNamesLength and MemberAsEnum->EnumValueNames[EnumValue]) return std::format("{} ({})", MemberAsEnum->EnumValueNames[EnumValue], EnumValue);
+#else
+		(void)MemberInfo;
+#endif
+		return std::format("{}", EnumValue);
+	}
+	case ID:
+	{
+		uint32_t Id = *(const uint32_t*)Value;
+		return std::format("0x{:08X} ({})", Id, Twinkie->GetMwIdName(Id));
+	}
+	case VEC2:
+		return FormatComponents<float>(Value, 2);
+	case VEC3:
+	case COLOR:
+		return FormatComponents<float>(Value, 3);
+	case VEC4:
+	case QUAT:
+		return FormatComponents<float>(Value, 4);
+	case ISO3:
+		return FormatRows(Value, 3, 2);
+	case ISO4:
+		return FormatRows(Value, 4, 3);
+	case STRING:
+		return std::format("\"{}\"", ::ReadGameString(*(const CFastString*)Value));
+	case STRINGINT:
+	{
+		auto String = (const CFastStringInt*)Value;
+		return std::format("\"{}\"", WideToUtf8(String->GetCStr(), String->GetLength()));
+	}
+#ifdef X64
+	case INT2:
+		return FormatComponents<int32_t>(Value, 2);
+	case INT3:
+		return FormatComponents<int32_t>(Value, 3);
+	case NAT2:
+		return FormatComponents<uint32_t>(Value, 2);
+	case NAT3:
+		return FormatComponents<uint32_t>(Value, 3);
+	case NAT8:
+		return std::format("{}", *Value);
+	case INT8:
+		return std::format("{}", *(const int8_t*)Value);
+	case NAT16:
+		return std::format("{}", *(const uint16_t*)Value);
+	case INT16:
+		return std::format("{}", *(const int16_t*)Value);
+	case ENUM8:
+	case ENUM16:
+	{
+		uint32_t EnumValue = Type == ENUM8 ? *Value : *(const uint16_t*)Value;
+		auto MemberAsEnum = (CMwMemberInfoEnum*)MemberInfo;
+		if (MemberInfo and MemberAsEnum->EnumValueNames and EnumValue < (uint32_t)MemberAsEnum->EnumValueNamesLength and MemberAsEnum->EnumValueNames[EnumValue]) return std::format("{} ({})", MemberAsEnum->EnumValueNames[EnumValue], EnumValue);
+		return std::format("{}", EnumValue);
+	}
+	case RGBACOLOR:
+		return std::format("0x{:08X}", *(const uint32_t*)Value);
+#endif
+	default:
+		return std::nullopt;
+	}
+}
+
+bool NodExplorerModule::RenderReadOnlyMember(CMwNod* Nod, CMwMemberInfo* MemberInfo, const std::string& FancyMemberName, const std::string& NodName, CMwClassInfo* ClassInfo, bool IsNodImpersistent, bool& IgnoreRightClicks)
+{
+	CMwMemberInfo::EType Type = MemberInfo->GetType();
+	uint8_t* Value = Twinkie->ParamGet<uint8_t>(Nod, MemberInfo, IsNodImpersistent);
+	if (!Value) return false;
+
+	std::optional<std::string> Formatted = FormatValue(Type, Value, MemberInfo);
+	if (!Formatted) return false;
+
+	std::string TypeName = g_MemberTypeSignatures[Type];
+#ifdef X64
+	if (Type == CMwMemberInfo::ENUM or Type == CMwMemberInfo::ENUM8 or Type == CMwMemberInfo::ENUM16)
+	{
+		auto MemberAsEnum = (CMwMemberInfoEnum*)MemberInfo;
+		if (MemberAsEnum->EnumTypeName) TypeName = MemberAsEnum->EnumTypeName;
+	}
+#endif
+
+	Text("%s %s = %s", TypeName.c_str(), FancyMemberName.c_str(), Formatted->c_str());
+
+	bool IsString = Type == CMwMemberInfo::STRING or Type == CMwMemberInfo::STRINGINT;
+	if (IsString and HasRightClickedOnItem())
+	{
+		SetMemberInfoPopup(MemberInfo, NodName, Nod, ClassInfo, IsNodImpersistent);
+		ChildInfo->IsString = true;
+		ChildInfo->StringValue = Type == CMwMemberInfo::STRING
+			? ::ReadGameString(*(const CFastString*)Value)
+			: WideToUtf8(((const CFastStringInt*)Value)->GetCStr(), ((const CFastStringInt*)Value)->GetLength());
+		IgnoreRightClicks = true;
+	}
 	return true;
 }
 
@@ -473,11 +863,20 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 		ClassInfo->ClassName,
 		MemberInfoAsClass and (MemberInfoAsClass->GetClassInfo()->ClassID != ClassInfo->ClassID) ? std::string(" \\$999(") + MemberInfoAsClass->GetClassInfo()->ClassName + "*)\\$z" : std::string("")
 	);
-	std::string TreeNodeLabel = std::format("{}{} {} ({})",
+	CMwNod* Fid = IsNodImpersistent ? nullptr : TwinkieX::GetFidFromNod(Nod);
+	std::string FidLabel;
+	if (Fid)
+	{
+		std::wstring FidName = Gecko::Exports::Fids::FileName(Fid);
+		FidLabel = std::format(" \\$999[{}]\\$z", WideToUtf8(FidName.c_str(), (uint32_t)FidName.size()));
+	}
+
+	std::string TreeNodeLabel = std::format("{}{} {} ({}){}",
 		IsNodVirtual ? std::string("\\$66fV\\$z ") : std::string(""),
 		ClassTypeName,
 		NodName,
-		NodAddressStr
+		NodAddressStr,
+		FidLabel
 	);
 
 	// TODO: Is this *really* needed?
@@ -494,6 +893,13 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 
 	if (TreeNodeIsOpen)
 	{
+		if (Fid)
+		{
+			PushID("##Fid");
+			RenderNod(Fid, "Fid", nullptr, nullptr);
+			PopID();
+		}
+
 		while (ClassInfo)
 		{
 			PushID(ClassInfo);
@@ -504,7 +910,10 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 
 				bool IgnoreRightClicks = false;
 
-				switch (MemberInfo->GetType())
+				bool ShownAsText = not EditReadOnly and TwinkTrackmania::IsReadOnly(MemberInfo)
+					and RenderReadOnlyMember(Nod, MemberInfo, FancyMemberName, NodName, ClassInfo, IsNodImpersistent, IgnoreRightClicks);
+
+				if (not ShownAsText) switch (MemberInfo->GetType())
 				{
 				case CMwMemberInfo::PROC:
 				{
@@ -780,10 +1189,6 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 #ifdef X86
 				case CMwMemberInfo::REALRANGE:
 #endif
-#ifdef X86
-					// TODO: oh god
-				case CMwMemberInfo::IDBUFFERCAT:
-#endif
 				case CMwMemberInfo::REAL:
 				{
 					float* Float = Twinkie->ParamGet<float>(Nod, MemberInfo, IsNodImpersistent);
@@ -791,7 +1196,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					float FloatV = *Float;
 					if (InputFloat(FancyMemberName.c_str(), &FloatV))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &FloatV);
+						Twinkie->ParamSet(Nod, MemberInfo, &FloatV, IsNodImpersistent);
 					}
 					break;
 				}
@@ -804,7 +1209,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					float FloatV = *Float;
 					if (SliderFloat(FancyMemberName.c_str(), &FloatV, MemberAsRealRange->ValueMin, MemberAsRealRange->ValueMax))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &FloatV);
+						Twinkie->ParamSet(Nod, MemberInfo, &FloatV, IsNodImpersistent);
 					}
 					break;
 				}
@@ -817,7 +1222,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					int IntV = *Int;
 					if (SliderInt(FancyMemberName.c_str(), &IntV, MemberAsIntRange->ValueMin, MemberAsIntRange->ValueMax))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &IntV);
+						Twinkie->ParamSet(Nod, MemberInfo, &IntV, IsNodImpersistent);
 					}
 					break;
 				}
@@ -832,21 +1237,21 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					{
 						if (Combo((MemberAsEnum->EnumTypeName + (" " + FancyMemberName)).c_str(), &CurrentItemV, MemberAsEnum->EnumValueNames, MemberAsEnum->EnumValueNamesLength))
 						{
-							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV);
+							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV, IsNodImpersistent);
 						}
 					}
 					else if (MemberAsEnum->EnumTypeName)
 					{
 						if (InputInt((MemberAsEnum->EnumTypeName + (" " + FancyMemberName)).c_str(), &CurrentItemV))
 						{
-							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV);
+							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV, IsNodImpersistent);
 						}
 					}
 					else
 					{
 						if (InputInt(FancyMemberName.c_str(), &CurrentItemV))
 						{
-							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV);
+							Twinkie->ParamSet(Nod, MemberInfo, &CurrentItemV, IsNodImpersistent);
 						}
 					}
 					break;
@@ -864,7 +1269,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					int IntV = *Int;
 					if (InputInt((FancyMemberName + std::format(" {:x}", (uint64_t)(uintptr_t)(void*)Int)).c_str(), &IntV))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &IntV);
+						Twinkie->ParamSet(Nod, MemberInfo, &IntV, IsNodImpersistent);
 					}
 					break;
 				}
@@ -873,7 +1278,19 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 				{
 					CFastString* String = Twinkie->ParamGet<CFastString>(Nod, MemberInfo, IsNodImpersistent);
 					if (!String) goto RerenderMember;
-					RenderStringValue(FancyMemberName.c_str(), ReadGameString(*String));
+					std::string Value = ::ReadGameString(*String);
+					if (InputGameString(FancyMemberName.c_str(), Value, IsNodImpersistent and TwinkTrackmania::IsVirtualSet(MemberInfo)))
+					{
+						if (IsNodImpersistent) Gecko::Exports::Trackmania::AssignGameString(String, Value);
+						else Gecko::Exports::Trackmania::SetMemberString(Nod, MemberInfo, Value);
+					}
+					if (HasRightClickedOnItem())
+					{
+						SetMemberInfoPopup(MemberInfo, NodName, Nod, ClassInfo, IsNodImpersistent);
+						ChildInfo->IsString = true;
+						ChildInfo->StringValue = Value;
+					}
+					IgnoreRightClicks = true;
 					break;
 				}
 
@@ -881,7 +1298,20 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 				{
 					CFastStringInt* String = Twinkie->ParamGet<CFastStringInt>(Nod, MemberInfo, IsNodImpersistent);
 					if (!String) goto RerenderMember;
-					RenderStringValue(FancyMemberName.c_str(), WideToUtf8(String->GetCStr(), String->GetLength()));
+					std::string Value = WideToUtf8(String->GetCStr(), String->GetLength());
+					if (InputGameString(FancyMemberName.c_str(), Value, IsNodImpersistent and TwinkTrackmania::IsVirtualSet(MemberInfo)))
+					{
+						std::wstring Wide = Gecko::Exports::Trackmania::FromUtf8(Value);
+						if (IsNodImpersistent) Gecko::Exports::Trackmania::AssignGameWString(String, Wide);
+						else Gecko::Exports::Trackmania::SetMemberWString(Nod, MemberInfo, Wide);
+					}
+					if (HasRightClickedOnItem())
+					{
+						SetMemberInfoPopup(MemberInfo, NodName, Nod, ClassInfo, IsNodImpersistent);
+						ChildInfo->IsString = true;
+						ChildInfo->StringValue = Value;
+					}
+					IgnoreRightClicks = true;
 					break;
 				}
 
@@ -892,7 +1322,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					uint32_t IdV = *Id;
 					if (InputScalar(FancyMemberName.c_str(), ImGuiDataType_U32, &IdV, nullptr, nullptr, "0x%08X"))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &IdV);
+						Twinkie->ParamSet(Nod, MemberInfo, &IdV, IsNodImpersistent);
 					}
 					SameLine();
 					TextDisabled("%s", Twinkie->GetMwIdName(IdV).c_str());
@@ -906,7 +1336,7 @@ void NodExplorerModule::RenderNod(CMwNod* Nod, const std::string NodName, CMwMem
 					bool BoolV = *Bool;
 					if (Checkbox(FancyMemberName.c_str(), &BoolV))
 					{
-						Twinkie->ParamSet(Nod, MemberInfo, &BoolV);
+						Twinkie->ParamSet(Nod, MemberInfo, &BoolV, IsNodImpersistent);
 					}
 					break;
 				}
@@ -1157,7 +1587,7 @@ void NodExplorerModule::RenderProcCall(CMwNod* Nod, CMwMemberInfoProc* Proc, con
 
 void NodExplorerModule::RenderMenu()
 {
-	if (MenuItem("NodExplorer", nullptr, Visible))
+	if (MenuItem(ICON_FK_CUBE " Nod Explorer", nullptr, Visible))
 	{
 		Visible = !Visible;
 	}
@@ -1244,6 +1674,11 @@ void NodExplorerModule::RenderNodInfoMemberInfo()
 			NodInfoPopup = false;
 		}
 	}
+	if (ChildInfo->IsString)
+	{
+		SeparatorText("Preview");
+		PreviewGameString(ChildInfo->StringValue);
+	}
 	if (ChildInfo->MemberNodItself)
 	{
 		Separator();
@@ -1277,7 +1712,18 @@ void NodExplorerModule::RenderInterface()
 
 	if (!Visible) return;
 
-	Begin("NodExplorer", &Visible, TwinkUiState::DefaultWindowFlags());
+	Begin("NodExplorer", &Visible, TwinkUiState::DefaultWindowFlags() | ImGuiWindowFlags_MenuBar);
+
+	if (BeginMenuBar())
+	{
+		if (BeginMenu("Options"))
+		{
+			MenuItem("Edit read-only members", nullptr, &EditReadOnly);
+			SetItemTooltip("Read-only members are shown as text. Turn this on to edit them anyway; the game may ignore or overwrite the change.");
+			ImGui::EndMenu();
+		}
+		EndMenuBar();
+	}
 
 	BeginTabBar("NodExplorerTabBar");
 

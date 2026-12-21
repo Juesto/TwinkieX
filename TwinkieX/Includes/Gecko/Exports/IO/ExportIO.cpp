@@ -1,11 +1,20 @@
 #include "pch.h"
+#include <Gecko/LiveCount.h>
 #include "ExportIO.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Global/MemoryBuffer/MemoryBuffer.h>
 #include <Gecko/ScriptFiles.h>
+#include <Gecko/Exports/Fids/Fids.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
+#include <ModuleApi/IO.h>
+#include <ModuleApi/Coroutines.h>
+#include <Modules/IModule.h>
 #include <io.h>
 #include <share.h>
+#include <fstream>
+#include <optional>
+#include <span>
+#include <Utils/Folders.h>
 
 namespace Gecko::Exports::IO
 {
@@ -17,7 +26,7 @@ namespace Gecko::Exports::IO
 #define IO_FN(Decl_, Fn_) GECKO_EXPORT_FN(s_Exports, "IO", Decl_, Fn_)
 #define PATH_FN(Decl_, Fn_) GECKO_EXPORT_FN(s_Exports, "Path", Decl_, Fn_)
 
-	struct FileSource
+	struct FileSource : public LiveCount<FileSource>
 	{
 		std::vector<uint8_t> Data;
 		size_t Pos = 0;
@@ -43,12 +52,18 @@ namespace Gecko::Exports::IO
 	static void SetPos(uint64_t Pos, FileSource* Self) { Self->Pos = (size_t)(std::min)(Pos, (uint64_t)Self->Data.size()); }
 	static uint64_t GetPos(FileSource* Self) { return Self->Pos; }
 
-	static MemoryBuffer* Read(uint64_t Size, FileSource* Self)
+	static std::span<const uint8_t> Take(uint64_t Size, FileSource* Self)
 	{
 		size_t Count = (size_t)(std::min)(Size, (uint64_t)Self->Remaining());
-		MemoryBuffer* Buffer = new MemoryBuffer(Self->Data.data() + Self->Pos, Count);
+		std::span<const uint8_t> Bytes(Self->Data.data() + Self->Pos, Count);
 		Self->Pos += Count;
-		return Buffer;
+		return Bytes;
+	}
+
+	static MemoryBuffer* Read(uint64_t Size, FileSource* Self)
+	{
+		std::span<const uint8_t> Bytes = Take(Size, Self);
+		return new MemoryBuffer(Bytes.data(), Bytes.size());
 	}
 
 	static std::string ReadLine(FileSource* Self)
@@ -152,16 +167,13 @@ namespace Gecko::Exports::IO
 			Throw("FromStorageFolder can only be called by a plugin");
 			return {};
 		}
-		std::filesystem::path Folder = DataFolder() / L"PluginStorage" / std::filesystem::path(Plugin->Id);
-		std::error_code Error;
-		std::filesystem::create_directories(Folder, Error);
-		return FromPath(Folder / ToPath(Filename));
+		return FromPath(Folders::Ensure(DataFolder() / L"PluginStorage" / std::filesystem::path(Plugin->Id)) / ToPath(Filename));
 	}
 	IO_FN("string FromStorageFolder(const string&in filename)", FromStorageFolder);
 
 	static std::string FromDataFolder(const std::string& Filename)
 	{
-		return FromPath(DataFolder() / ToPath(Filename));
+		return FromPath(Folders::Ensure(DataFolder()) / ToPath(Filename));
 	}
 	IO_FN("string FromDataFolder(const string&in filename)", FromDataFolder);
 
@@ -184,6 +196,8 @@ namespace Gecko::Exports::IO
 	*/
 	static std::string FromUserGameFolder(const std::string& Filename)
 	{
+		std::filesystem::path UserFolder = Fids::GetFolderPath(Fids::GetRootFolder(Fids::Root::User));
+		if (!UserFolder.empty()) return FromPath(UserFolder / ToPath(Filename));
 		if (not TwinkUiState::UiMgr) return Filename;
 		std::filesystem::path Documents = TwinkUiState::UiMgr->DocumentsFolderPath;
 #ifdef X64
@@ -328,16 +342,14 @@ namespace Gecko::Exports::IO
 	}
 	IO_FN("void DeleteFolder(const string&in path, bool recursive = false)", DeleteFolder);
 
-	static CScriptArray* IndexFolder(const std::string& Path, bool Recursive)
+	static std::vector<std::string> CollectFolder(const std::string& Path, bool Recursive, std::error_code& Error)
 	{
-		asIScriptContext* Ctx = asGetActiveContext();
-		CScriptArray* Result = CScriptArray::Create(Ctx->GetEngine()->GetTypeInfoByDecl("array<string>"));
-		std::error_code Error;
+		std::vector<std::string> Result;
 		auto Add = [&](const std::filesystem::directory_entry& Entry)
 		{
 			std::string Name = FromPath(Entry.path());
 			if (Entry.is_directory(Error)) Name += '/';
-			Result->InsertLast(&Name);
+			Result.push_back(std::move(Name));
 		};
 
 		if (Recursive)
@@ -354,6 +366,15 @@ namespace Gecko::Exports::IO
 				Add(*It);
 			}
 		}
+		return Result;
+	}
+
+	static CScriptArray* IndexFolder(const std::string& Path, bool Recursive)
+	{
+		asIScriptContext* Ctx = asGetActiveContext();
+		CScriptArray* Result = CScriptArray::Create(Ctx->GetEngine()->GetTypeInfoByDecl("array<string>"));
+		std::error_code Error;
+		for (std::string& Name : CollectFolder(Path, Recursive, Error)) Result->InsertLast(&Name);
 		if (Error) Throw(std::format("Could not index the folder {}: {}", Path, Error.message()));
 		return Result;
 	}
@@ -367,12 +388,14 @@ namespace Gecko::Exports::IO
 
 	enum class FileMode : int { None = 0, Read = 1, Write = 2, Append = 3 };
 	enum class ShareMode : int { None = 0, DenyNone = 1, DenyRead = 2, DenyWrite = 3, DenyReadWrite = 4 };
+	enum class NewLineMode : int { CR = 0, LF = 1, CRLF = 2 };
 
 	/*
 	!CompatMeta
 	for     IO
 	with    FileMode
 	with    ShareMode
+	with    NewLineMode
 	being   enum
 	declare full
 	since   v1.0.0
@@ -385,6 +408,7 @@ namespace Gecko::Exports::IO
 		FILE* Handle = nullptr;
 		FileMode Mode = FileMode::None;
 		ShareMode Share = ShareMode::None;
+		NewLineMode NewLine = NewLineMode::LF;
 
 		File() = default;
 		File(const File&) = delete;
@@ -531,6 +555,7 @@ namespace Gecko::Exports::IO
 	with    void Write(const double&in i)
 	with    void Write(const string&in str)
 	with    void WriteLine(const string&in str = "")
+	with    void SetNewLineMode(IO::NewLineMode mode)
 	being   method
 	of      File
 	declare full
@@ -586,13 +611,20 @@ namespace Gecko::Exports::IO
 	static uint64_t File_Pos(File* Self) { return Self->Position(); }
 	FILE_METHOD("uint64 Pos()", File_Pos);
 
-	static MemoryBuffer* File_Read(uint64_t Size, File* Self)
+	static std::optional<std::vector<uint8_t>> File_ReadBytes(uint64_t Size, File* Self)
 	{
-		if (not Self->Need(true)) return nullptr;
+		if (not Self->Need(true)) return std::nullopt;
 		uint64_t Remaining = Self->Size() - (std::min)(Self->Position(), Self->Size());
 		std::vector<uint8_t> Bytes((size_t)(std::min)(Size, Remaining));
 		size_t Count = Bytes.empty() ? 0 : fread(Bytes.data(), 1, Bytes.size(), Self->Handle);
-		return new MemoryBuffer(Bytes.data(), Count);
+		Bytes.resize(Count);
+		return Bytes;
+	}
+
+	static MemoryBuffer* File_Read(uint64_t Size, File* Self)
+	{
+		std::optional<std::vector<uint8_t>> Bytes = File_ReadBytes(Size, Self);
+		return Bytes ? new MemoryBuffer(Bytes->data(), Bytes->size()) : nullptr;
 	}
 	FILE_METHOD("MemoryBuffer@+ Read(uint64 size)", File_Read);
 
@@ -640,9 +672,21 @@ namespace Gecko::Exports::IO
 	static void File_WriteLine(const std::string& Text, File* Self)
 	{
 		Self->WriteBytes(Text.data(), Text.size());
-		Self->WriteBytes("\n", 1);
+		switch (Self->NewLine)
+		{
+		case NewLineMode::CR: Self->WriteBytes("\r", 1); break;
+		case NewLineMode::CRLF: Self->WriteBytes("\r\n", 2); break;
+		default: Self->WriteBytes("\n", 1); break;
+		}
 	}
 	FILE_METHOD("void WriteLine(const string&in str = \"\")", File_WriteLine);
+
+	static void File_SetNewLineMode(int Mode, File* Self)
+	{
+		if (Mode < (int)NewLineMode::CR or Mode > (int)NewLineMode::CRLF) Mode = (int)NewLineMode::LF;
+		Self->NewLine = (NewLineMode)Mode;
+	}
+	FILE_METHOD("void SetNewLineMode(IO::NewLineMode mode)", File_SetNewLineMode);
 
 	static bool IsSeparator(char Char) { return Char == '/' or Char == '\\'; }
 
@@ -747,6 +791,11 @@ namespace Gecko::Exports::IO
 	}
 	PATH_FN("string SanitizeFileName(const string&in name)", SanitizeFileName);
 
+	int64_t LiveFileSourceCount()
+	{
+		return FileSource::Live();
+	}
+
 	void Registrar(asIScriptEngine* Engine)
 	{
 		Engine->SetDefaultNamespace("IO");
@@ -762,9 +811,172 @@ namespace Gecko::Exports::IO
 		Engine->RegisterEnumValue("ShareMode", "DenyRead", (int)ShareMode::DenyRead);
 		Engine->RegisterEnumValue("ShareMode", "DenyWrite", (int)ShareMode::DenyWrite);
 		Engine->RegisterEnumValue("ShareMode", "DenyReadWrite", (int)ShareMode::DenyReadWrite);
+		Engine->RegisterEnum("NewLineMode");
+		Engine->RegisterEnumValue("NewLineMode", "CR", (int)NewLineMode::CR);
+		Engine->RegisterEnumValue("NewLineMode", "LF", (int)NewLineMode::LF);
+		Engine->RegisterEnumValue("NewLineMode", "CRLF", (int)NewLineMode::CRLF);
 		Engine->RegisterObjectType("File", sizeof(File), asOBJ_VALUE | asGetTypeTraits<File>());
 		Engine->SetDefaultNamespace("");
 
 		RegisterAll(Engine, s_Exports);
 	}
+}
+
+namespace TwinkieX::IO
+{
+	namespace GI = Gecko::Exports::IO;
+
+	static_assert((int32_t)FileMode::Append == (int32_t)GI::FileMode::Append);
+	static_assert((int32_t)ShareMode::DenyReadWrite == (int32_t)GI::ShareMode::DenyReadWrite);
+
+	static GI::FileSource* SourceOf(void* Impl)
+	{
+		return (GI::FileSource*)Impl;
+	}
+
+	static GI::File* FileOf(void* Impl)
+	{
+		return (GI::File*)Impl;
+	}
+
+	FileSource::FileSource(const std::string& Filename) : Impl(new GI::FileSource()), Loaded(false)
+	{
+		std::error_code Error;
+		if (not std::filesystem::is_regular_file(GI::ToPath(Filename), Error)) return;
+		std::ifstream Stream(GI::ToPath(Filename), std::ios::binary);
+		if (not Stream) return;
+		SourceOf(Impl)->Data.assign(std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>());
+		Loaded = true;
+	}
+
+	FileSource::FileSource(const FileSource& Other) : Impl(new GI::FileSource(*SourceOf(Other.Impl))), Loaded(Other.Loaded) {}
+
+	FileSource& FileSource::operator=(const FileSource& Other)
+	{
+		GI::Assign(*SourceOf(Other.Impl), SourceOf(Impl));
+		Loaded = Other.Loaded;
+		return *this;
+	}
+
+	FileSource::~FileSource() { delete SourceOf(Impl); }
+
+	bool FileSource::IsValid() const { return Loaded; }
+	uint64_t FileSource::Size() const { return GI::Size(SourceOf(Impl)); }
+	bool FileSource::Eof() const { return GI::Eof(SourceOf(Impl)); }
+	void FileSource::SetPos(uint64_t Position) { GI::SetPos(Position, SourceOf(Impl)); }
+	uint64_t FileSource::Pos() const { return GI::GetPos(SourceOf(Impl)); }
+
+	std::vector<uint8_t> FileSource::Read(uint64_t Count)
+	{
+		std::span<const uint8_t> Bytes = GI::Take(Count, SourceOf(Impl));
+		return std::vector<uint8_t>(Bytes.begin(), Bytes.end());
+	}
+
+	std::string FileSource::ReadLine() { return GI::ReadLine(SourceOf(Impl)); }
+	std::string FileSource::ReadToEnd() { return GI::ReadToEnd(SourceOf(Impl)); }
+
+	File::File() : Impl(new GI::File()) {}
+	File::File(const std::string& Filename) : Impl(new GI::File()) { FileOf(Impl)->Filename = Filename; }
+	File::File(const std::string& Filename, FileMode Mode) : Impl(new GI::File()) { Open(Filename, Mode); }
+	File::File(const std::string& Filename, FileMode Mode, ShareMode Share) : Impl(new GI::File()) { Open(Filename, Mode, Share); }
+	File::~File() { delete FileOf(Impl); }
+
+	bool File::Open(FileMode Mode)
+	{
+		GI::File_Open((int)Mode, FileOf(Impl));
+		return IsOpen();
+	}
+
+	bool File::Open(const std::string& Filename, FileMode Mode)
+	{
+		GI::File_OpenName(Filename, (int)Mode, FileOf(Impl));
+		return IsOpen();
+	}
+
+	bool File::Open(const std::string& Filename, FileMode Mode, ShareMode Share)
+	{
+		GI::File_OpenShare(Filename, (int)Mode, (int)Share, FileOf(Impl));
+		return IsOpen();
+	}
+
+	void File::Close() { GI::File_Close(FileOf(Impl)); }
+	bool File::IsOpen() const { return FileOf(Impl)->Handle != nullptr; }
+	std::string File::GetFilename() const { return FileOf(Impl)->Filename; }
+	uint64_t File::Size() { return GI::File_Size(FileOf(Impl)); }
+	bool File::Eof() { return GI::File_Eof(FileOf(Impl)); }
+	void File::Flush() { GI::File_Flush(FileOf(Impl)); }
+	FileMode File::GetMode() const { return (FileMode)GI::File_GetMode(FileOf(Impl)); }
+	ShareMode File::GetShareMode() const { return (ShareMode)GI::File_GetShareMode(FileOf(Impl)); }
+	void File::SetPos(uint64_t Position) { GI::File_SetPos(Position, FileOf(Impl)); }
+	uint64_t File::Pos() { return GI::File_Pos(FileOf(Impl)); }
+
+	std::vector<uint8_t> File::Read(uint64_t Count)
+	{
+		std::optional<std::vector<uint8_t>> Bytes = GI::File_ReadBytes(Count, FileOf(Impl));
+		return Bytes ? std::move(*Bytes) : std::vector<uint8_t>();
+	}
+
+	std::string File::ReadLine() { return GI::File_ReadLine(FileOf(Impl)); }
+	std::string File::ReadToEnd() { return GI::File_ReadToEnd(FileOf(Impl)); }
+
+	void File::Write(const std::vector<uint8_t>& Buffer) { FileOf(Impl)->WriteBytes(Buffer.data(), Buffer.size()); }
+	void File::Write(uint8_t Value) { GI::File_WriteValue<uint8_t>(Value, FileOf(Impl)); }
+	void File::Write(uint16_t Value) { GI::File_WriteValue<uint16_t>(Value, FileOf(Impl)); }
+	void File::Write(uint32_t Value) { GI::File_WriteValue<uint32_t>(Value, FileOf(Impl)); }
+	void File::Write(uint64_t Value) { GI::File_WriteValue<uint64_t>(Value, FileOf(Impl)); }
+	void File::Write(int8_t Value) { GI::File_WriteValue<int8_t>(Value, FileOf(Impl)); }
+	void File::Write(int16_t Value) { GI::File_WriteValue<int16_t>(Value, FileOf(Impl)); }
+	void File::Write(int32_t Value) { GI::File_WriteValue<int32_t>(Value, FileOf(Impl)); }
+	void File::Write(int64_t Value) { GI::File_WriteValue<int64_t>(Value, FileOf(Impl)); }
+	void File::Write(float Value) { GI::File_WriteValue<float>(Value, FileOf(Impl)); }
+	void File::Write(double Value) { GI::File_WriteValue<double>(Value, FileOf(Impl)); }
+	void File::Write(const std::string& Text) { GI::File_WriteString(Text, FileOf(Impl)); }
+	void File::WriteLine(const std::string& Text) { GI::File_WriteLine(Text, FileOf(Impl)); }
+	void File::SetNewLineMode(NewLineMode Mode) { GI::File_SetNewLineMode((int)Mode, FileOf(Impl)); }
+
+	std::string FromStorageFolder(const std::string& Filename)
+	{
+		IModule* Module = TwinkieX::CurrentModule();
+		if (not Module or not Module->ID) return {};
+		return GI::FromPath(Folders::Ensure(GI::DataFolder() / L"ModuleStorage" / GI::ToPath(Module->ID)) / GI::ToPath(Filename));
+	}
+
+	std::string FromDataFolder(const std::string& Filename) { return GI::FromDataFolder(Filename); }
+	std::string FromAppFolder(const std::string& Filename) { return GI::FromAppFolder(Filename); }
+	std::string FromUserGameFolder(const std::string& Filename) { return GI::FromUserGameFolder(Filename); }
+
+	bool FileExists(const std::string& Filename) { return GI::FileExists(Filename); }
+	uint64_t FileSize(const std::string& Filename) { return GI::FileSize(Filename); }
+	int64_t FileCreatedTime(const std::string& Filename) { return GI::FileCreatedTime(Filename); }
+	int64_t FileModifiedTime(const std::string& Filename) { return GI::FileModifiedTime(Filename); }
+	void Delete(const std::string& Filename) { GI::Delete(Filename); }
+	void Copy(const std::string& Source, const std::string& Target) { GI::Copy(Source, Target); }
+	void Move(const std::string& Source, const std::string& Target) { GI::Move(Source, Target); }
+	bool FolderExists(const std::string& Folder) { return GI::FolderExists(Folder); }
+	void CreateFolder(const std::string& Folder, bool Recursive) { GI::CreateFolder(Folder, Recursive); }
+	void DeleteFolder(const std::string& Folder, bool Recursive) { GI::DeleteFolder(Folder, Recursive); }
+
+	std::vector<std::string> IndexFolder(const std::string& Folder, bool Recursive)
+	{
+		std::error_code Error;
+		return GI::CollectFolder(Folder, Recursive, Error);
+	}
+
+	void SetClipboard(const std::string& Text) { GI::SetClipboard(Text); }
+}
+
+namespace TwinkieX::Path
+{
+	namespace GI = Gecko::Exports::IO;
+
+	std::string GetExtension(const std::string& Str) { return GI::GetExtension(Str); }
+	bool HasExtension(const std::string& Str) { return GI::HasExtension(Str); }
+	std::string ChangeExtension(const std::string& Str, const std::string& Extension) { return GI::ChangeExtension(Str, Extension); }
+	std::string RemoveExtension(const std::string& Str) { return GI::RemoveExtension(Str); }
+	std::string Join(const std::string& A, const std::string& B) { return GI::Join(A, B); }
+	bool Equals(const std::string& A, const std::string& B, bool CaseSensitive) { return GI::Equals(A, B, CaseSensitive); }
+	std::string GetDirectoryName(const std::string& Str) { return GI::GetDirectoryName(Str); }
+	std::string GetFileName(const std::string& Str) { return GI::GetFileName(Str); }
+	std::string GetFileNameWithoutExtension(const std::string& Str) { return GI::GetFileNameWithoutExtension(Str); }
+	std::string SanitizeFileName(const std::string& Str) { return GI::SanitizeFileName(Str); }
 }

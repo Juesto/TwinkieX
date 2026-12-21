@@ -2,6 +2,11 @@
 #include "pch.h"
 #include <memory>
 #include <optional>
+#include <functional>
+#include <Utils/Offsets.h>
+#include <ModuleApi/SettingsSection.h>
+
+class IModule;
 
 namespace Gecko
 {
@@ -31,17 +36,6 @@ namespace Gecko
 		Quat,
 	};
 
-	struct SettingsSection
-	{
-		std::string Name;
-
-		bool Get(const std::string& Key, std::string& Out) const;
-		void Set(const std::string& Key, const std::string& Value) const;
-		void Remove(const std::string& Key) const;
-		void Clear() const;
-		std::vector<std::string> Keys() const;
-	};
-
 	struct SettingCondition
 	{
 		asIScriptFunction* Function = nullptr;
@@ -66,6 +60,10 @@ namespace Gecko
 		std::string TypeName;
 		void* Address = nullptr;
 		asITypeInfo* EnumType = nullptr;
+		std::vector<std::pair<std::string, int32_t>> EnumValues;
+		IModule* ModuleOwner = nullptr;
+		std::function<void()> ModuleBeforeRender;
+		std::function<void()> ModuleAfterRender;
 
 		bool Hidden = false;
 		bool Drag = false;
@@ -112,4 +110,6 @@ namespace Gecko
 	std::string EscapeSettingString(std::string_view Text);
 	std::string UnescapeSettingString(std::string_view Text);
 	std::string SettingEnumValueName(asITypeInfo* EnumType, int32_t Value);
+	std::vector<std::pair<std::string, int32_t>> SettingEnumOptions(const PluginSetting& Setting);
+	size_t SettingValueSize(SettingType Type);
 }

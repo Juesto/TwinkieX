@@ -1,5 +1,5 @@
 {
-    "op": "1.29.15 (next, Public, e8055546)",
+    "op": "1.29.19 (next, Public, d3fe75c4)",
     "functions": [
         {
             "name": "await",
@@ -25,7 +25,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1342180717,
+                    "typeid": 1342180726,
                     "typename": "array",
                     "typedecl": "awaitable@[]@",
                     "typeflags": 0,
@@ -43,7 +43,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1342180717,
+                    "typeid": 1342180726,
                     "typename": "array",
                     "typedecl": "awaitable@[]@",
                     "typeflags": 0,
@@ -668,7 +668,7 @@
             ],
             "decl": "float Rand(float min, float max)",
             "group": "Math",
-            "desc": "Generate a random floating point value between min (inclusive) and max (exclusive).",
+            "desc": "Generate a random floating point value between min (inclusive) and max (exclusive). Do not use this for secret values, use the `Crypto` API instead.",
             "flags": []
         },
         {
@@ -690,7 +690,7 @@
             ],
             "decl": "int Rand(int min, int max)",
             "group": "Math",
-            "desc": "Generate a random integer between min (inclusive) and max (exclusive).",
+            "desc": "Generate a random integer between min (inclusive) and max (exclusive). Do not use this for secret values, use the `Crypto` API instead.",
             "flags": []
         },
         {
@@ -1525,6 +1525,17 @@
             "decl": "quat Slerp(const quat&in a, const quat&in b, float x)"
         },
         {
+            "ns": "Tests",
+            "name": "RunTests",
+            "returntypedecl": "void",
+            "returntypeflags": 0,
+            "args": [],
+            "decl": "void RunTests()",
+            "group": "Tests",
+            "desc": "Runs all tests within the current plugin.",
+            "flags": []
+        },
+        {
             "ns": "Time",
             "name": "get_Now",
             "returntypedecl": "uint64",
@@ -1701,9 +1712,15 @@
                     "typeflags": 0,
                     "name": "short",
                     "default": "false"
+                },
+                {
+                    "typedecl": "bool",
+                    "typeflags": 0,
+                    "name": "forceZeroPadding",
+                    "default": "false"
                 }
             ],
-            "decl": "string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)",
+            "decl": "string Format(uint64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)",
             "group": "Time",
             "desc": "Format a game time (in milliseconds) to its race time representation. For example, 61234 will be \"1:01.234\".",
             "flags": []
@@ -1744,9 +1761,15 @@
                     "typeflags": 0,
                     "name": "short",
                     "default": "false"
+                },
+                {
+                    "typedecl": "bool",
+                    "typeflags": 0,
+                    "name": "forceZeroPadding",
+                    "default": "false"
                 }
             ],
-            "decl": "string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false)",
+            "decl": "string Format(int64 time, bool fractions = true, bool forceMinutes = true, bool forceHours = false, bool short = false, bool forceZeroPadding = false)",
             "group": "Time",
             "desc": "Format a game time (in milliseconds) to its race time representation. For example, 61234 will be \"1:01.234\".",
             "flags": []
@@ -1964,11 +1987,11 @@
                     "typeid": 67108890,
                     "typename": "string",
                     "typedecl": "string",
-                    "typeflags": 0,
+                    "typeflags": 5,
                     "name": "str"
                 }
             ],
-            "decl": "vec4 ParseHexColor(string str)",
+            "decl": "vec4 ParseHexColor(const string&in str)",
             "group": "Text",
             "desc": "Parses the given string as a hexadecimal color such as \"#FF0000\".",
             "flags": []
@@ -2049,7 +2072,7 @@
                     "name": "str"
                 },
                 {
-                    "typedecl": "int",
+                    "typedecl": "uint",
                     "typeflags": 2,
                     "name": ""
                 },
@@ -2061,7 +2084,7 @@
                     "desc": "The base to use when parsing the integer. To parse hexadecimal numbers, use base 16. Pass 0 to automatically determine the base."
                 }
             ],
-            "decl": "bool TryParseUInt(const string&in str, int&out, int base = 10)",
+            "decl": "bool TryParseUInt(const string&in str, uint&out, int base = 10)",
             "group": "Text",
             "desc": "Tries to parse the given string as an unsigned integer. This will return true only if the string was parsed entirely and was not empty.",
             "flags": []
@@ -2080,7 +2103,7 @@
                     "name": "str"
                 },
                 {
-                    "typedecl": "int64",
+                    "typedecl": "uint64",
                     "typeflags": 2,
                     "name": ""
                 },
@@ -2092,7 +2115,7 @@
                     "desc": "The base to use when parsing the integer. To parse hexadecimal numbers, use base 16. Pass 0 to automatically determine the base."
                 }
             ],
-            "decl": "bool TryParseUInt64(const string&in str, int64&out, int base = 10)",
+            "decl": "bool TryParseUInt64(const string&in str, uint64&out, int base = 10)",
             "group": "Text",
             "desc": "Tries to parse the given string as a 64 bit unsigned integer. This will return true only if the string was parsed entirely and was not empty.",
             "flags": []
@@ -2155,7 +2178,7 @@
                     "typeid": 67108890,
                     "typename": "string",
                     "typedecl": "string",
-                    "typeflags": 0,
+                    "typeflags": 5,
                     "name": "str"
                 },
                 {
@@ -2166,7 +2189,7 @@
                     "name": ""
                 }
             ],
-            "decl": "bool TryParseHexColor(string str, vec4&out)",
+            "decl": "bool TryParseHexColor(const string&in str, vec4&out)",
             "group": "Text",
             "desc": "Parses the given string as a hexadecimal color such as \"#FF0000\". This will return true only if the string was parsed entirely and was not empty.",
             "flags": []
@@ -2690,7 +2713,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 268438894,
+                    "typeid": 268438903,
                     "typename": "array",
                     "typedecl": "string[]",
                     "typeflags": 5,
@@ -2827,7 +2850,7 @@
             ],
             "decl": "Value@ FromFile(const string&in filename)",
             "group": "Json",
-            "desc": "Deserialize (parses) contents of a file into a Json value tree. This can either be a file on disk or a file that's part of the plugin hierarchy.",
+            "desc": "Deserializes (parses) contents of a file into a Json value tree. This can either be a file on disk or a file that's part of the plugin hierarchy.",
             "flags": []
         },
         {
@@ -3081,7 +3104,7 @@
         {
             "ns": "Net",
             "name": "ParseUrlEncodedForm",
-            "returntypeid": 1342180719,
+            "returntypeid": 1342180728,
             "returntypename": "array",
             "returntypedecl": "Net::FormPair[]@",
             "returntypeflags": 0,
@@ -3108,7 +3131,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 268438895,
+                    "typeid": 268438904,
                     "typename": "array",
                     "typedecl": "Net::FormPair[]",
                     "typeflags": 5,
@@ -3519,7 +3542,7 @@
         {
             "ns": "Meta",
             "name": "AllPlugins",
-            "returntypeid": 1342180720,
+            "returntypeid": 1342180729,
             "returntypename": "array",
             "returntypedecl": "Meta::Plugin@[]@",
             "returntypeflags": 0,
@@ -3532,7 +3555,7 @@
         {
             "ns": "Meta",
             "name": "UnloadedPlugins",
-            "returntypeid": 1342180721,
+            "returntypeid": 1342180730,
             "returntypename": "array",
             "returntypedecl": "Meta::UnloadedPluginInfo[]@",
             "returntypeflags": 0,
@@ -3772,6 +3795,19 @@
             "decl": "string OpenplanetBuildInfo()",
             "group": "Core",
             "desc": "Returns the current build info of Openplanet's build.",
+            "flags": []
+        },
+        {
+            "ns": "Meta",
+            "name": "OpenplanetInternalID",
+            "returntypeid": 67108890,
+            "returntypename": "string",
+            "returntypedecl": "string",
+            "returntypeflags": 0,
+            "args": [],
+            "decl": "string OpenplanetInternalID()",
+            "group": "Core",
+            "desc": "Returns the internal ID of Openplanet's build.",
             "flags": []
         },
         {
@@ -6155,7 +6191,7 @@
         {
             "ns": "Dev",
             "name": "Get",
-            "returntypeid": 67112306,
+            "returntypeid": 67112315,
             "returntypename": "T",
             "returntypedecl": "T",
             "returntypeflags": 0,
@@ -6677,7 +6713,7 @@
                     "name": "offset"
                 },
                 {
-                    "typeid": 67112306,
+                    "typeid": 67112315,
                     "typename": "T",
                     "typedecl": "T",
                     "typeflags": 5,
@@ -7785,6 +7821,17 @@
             "flags": []
         },
         {
+            "ns": "Permissions",
+            "name": "UseExternalProgram",
+            "returntypedecl": "bool",
+            "returntypeflags": 0,
+            "args": [],
+            "decl": "bool UseExternalProgram()",
+            "group": "Permissions",
+            "desc": "User can use external programs",
+            "flags": []
+        },
+        {
             "ns": "Regex",
             "name": "Replace",
             "returntypeid": 67108890,
@@ -7892,7 +7939,7 @@
         {
             "ns": "Regex",
             "name": "Match",
-            "returntypeid": 1342180718,
+            "returntypeid": 1342180727,
             "returntypename": "array",
             "returntypedecl": "string[]@",
             "returntypeflags": 0,
@@ -7926,7 +7973,7 @@
         {
             "ns": "Regex",
             "name": "Search",
-            "returntypeid": 1342180718,
+            "returntypeid": 1342180727,
             "returntypename": "array",
             "returntypedecl": "string[]@",
             "returntypeflags": 0,
@@ -8512,7 +8559,7 @@
         {
             "ns": "IO",
             "name": "IndexFolder",
-            "returntypeid": 1342180718,
+            "returntypeid": 1342180727,
             "returntypename": "array",
             "returntypedecl": "string[]@",
             "returntypeflags": 0,
@@ -8979,7 +9026,7 @@
         {
             "ns": "Discord",
             "name": "GetUser",
-            "returntypeid": 1140850790,
+            "returntypeid": 1140850791,
             "returntypename": "User",
             "returntypedecl": "Discord::User@",
             "returntypeflags": 0,
@@ -8996,7 +9043,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 67108965,
+                    "typeid": 67108966,
                     "typename": "Status",
                     "typedecl": "Discord::Status",
                     "typeflags": 5,
@@ -9022,7 +9069,7 @@
                     "name": "userId"
                 },
                 {
-                    "typeid": 100,
+                    "typeid": 101,
                     "typename": "Response",
                     "typedecl": "Discord::Response",
                     "typeflags": 0,
@@ -9074,7 +9121,7 @@
         {
             "ns": "Discord",
             "name": "GetQueuedJoinRequest",
-            "returntypeid": 1140850790,
+            "returntypeid": 1140850791,
             "returntypename": "User",
             "returntypedecl": "Discord::User@",
             "returntypeflags": 0,
@@ -9087,7 +9134,7 @@
         {
             "ns": "nvg",
             "name": "LoadTexture",
-            "returntypeid": 1140850791,
+            "returntypeid": 1140850792,
             "returntypename": "Texture",
             "returntypedecl": "nvg::Texture@",
             "returntypeflags": 0,
@@ -9115,7 +9162,7 @@
         {
             "ns": "nvg",
             "name": "LoadTexture",
-            "returntypeid": 1140850791,
+            "returntypeid": 1140850792,
             "returntypename": "Texture",
             "returntypedecl": "nvg::Texture@",
             "returntypeflags": 0,
@@ -9250,7 +9297,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 67108969,
+                    "typeid": 67108970,
                     "typename": "Paint",
                     "typedecl": "nvg::Paint",
                     "typeflags": 5,
@@ -9288,7 +9335,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 67108969,
+                    "typeid": 67108970,
                     "typename": "Paint",
                     "typedecl": "nvg::Paint",
                     "typeflags": 5,
@@ -9341,7 +9388,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 106,
+                    "typeid": 107,
                     "typename": "LineCapType",
                     "typedecl": "nvg::LineCapType",
                     "typeflags": 0,
@@ -9360,7 +9407,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 106,
+                    "typeid": 107,
                     "typename": "LineCapType",
                     "typedecl": "nvg::LineCapType",
                     "typeflags": 0,
@@ -9587,7 +9634,7 @@
         {
             "ns": "nvg",
             "name": "LinearGradient",
-            "returntypeid": 67108969,
+            "returntypeid": 67108970,
             "returntypename": "Paint",
             "returntypedecl": "nvg::Paint",
             "returntypeflags": 0,
@@ -9629,7 +9676,7 @@
         {
             "ns": "nvg",
             "name": "BoxGradient",
-            "returntypeid": 67108969,
+            "returntypeid": 67108970,
             "returntypename": "Paint",
             "returntypedecl": "nvg::Paint",
             "returntypeflags": 0,
@@ -9687,7 +9734,7 @@
         {
             "ns": "nvg",
             "name": "BoxGradient",
-            "returntypeid": 67108969,
+            "returntypeid": 67108970,
             "returntypename": "Paint",
             "returntypedecl": "nvg::Paint",
             "returntypeflags": 0,
@@ -9739,7 +9786,7 @@
         {
             "ns": "nvg",
             "name": "RadialGradient",
-            "returntypeid": 67108969,
+            "returntypeid": 67108970,
             "returntypename": "Paint",
             "returntypedecl": "nvg::Paint",
             "returntypeflags": 0,
@@ -9784,7 +9831,7 @@
         {
             "ns": "nvg",
             "name": "TexturePattern",
-            "returntypeid": 67108969,
+            "returntypeid": 67108970,
             "returntypename": "Paint",
             "returntypedecl": "nvg::Paint",
             "returntypeflags": 0,
@@ -9809,7 +9856,7 @@
                     "name": "angle"
                 },
                 {
-                    "typeid": 1140850791,
+                    "typeid": 1140850792,
                     "typename": "Texture",
                     "typedecl": "nvg::Texture@",
                     "typeflags": 0,
@@ -10361,7 +10408,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 107,
+                    "typeid": 108,
                     "typename": "Winding",
                     "typedecl": "nvg::Winding",
                     "typeflags": 0,
@@ -10402,7 +10449,7 @@
                     "name": "a1"
                 },
                 {
-                    "typeid": 107,
+                    "typeid": 108,
                     "typename": "Winding",
                     "typedecl": "nvg::Winding",
                     "typeflags": 0,
@@ -10716,7 +10763,7 @@
         {
             "ns": "UI",
             "name": "LoadTexture",
-            "returntypeid": 1140850797,
+            "returntypeid": 1140850798,
             "returntypename": "Texture",
             "returntypedecl": "UI::Texture@",
             "returntypeflags": 0,
@@ -10738,7 +10785,7 @@
         {
             "ns": "UI",
             "name": "LoadTexture",
-            "returntypeid": 1140850797,
+            "returntypeid": 1140850798,
             "returntypename": "Texture",
             "returntypedecl": "UI::Texture@",
             "returntypeflags": 0,
@@ -10760,7 +10807,7 @@
         {
             "ns": "UI::Font",
             "name": "get_Default",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10773,7 +10820,7 @@
         {
             "ns": "UI::Font",
             "name": "get_DefaultBold",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10786,7 +10833,7 @@
         {
             "ns": "UI::Font",
             "name": "get_DefaultMono",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10799,7 +10846,7 @@
         {
             "ns": "UI",
             "name": "LoadSystemFont",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10821,7 +10868,7 @@
         {
             "ns": "UI",
             "name": "LoadFont",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10850,7 +10897,7 @@
         {
             "ns": "UI",
             "name": "LoadFont",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -10870,7 +10917,7 @@
                     "desc": "The legacy size of the font in pixels. This is only used when calling `UI::PushFont()` without a size."
                 },
                 {
-                    "typeid": 1879051635,
+                    "typeid": 1879051644,
                     "typename": "array",
                     "typedecl": "const uint[]@",
                     "typeflags": 0,
@@ -10905,7 +10952,7 @@
         {
             "ns": "UI",
             "name": "LoadFont",
-            "returntypeid": 1140850798,
+            "returntypeid": 1140850799,
             "returntypename": "Font",
             "returntypedecl": "UI::Font@",
             "returntypeflags": 0,
@@ -11139,7 +11186,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 117,
+                    "typeid": 118,
                     "typename": "Col",
                     "typedecl": "UI::Col",
                     "typeflags": 0,
@@ -11185,7 +11232,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 117,
+                    "typeid": 118,
                     "typename": "Col",
                     "typedecl": "UI::Col",
                     "typeflags": 0,
@@ -11206,7 +11253,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 117,
+                    "typeid": 118,
                     "typename": "Col",
                     "typedecl": "UI::Col",
                     "typeflags": 0,
@@ -11225,7 +11272,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 118,
+                    "typeid": 119,
                     "typename": "StyleVar",
                     "typedecl": "UI::StyleVar",
                     "typeflags": 0,
@@ -11249,7 +11296,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 118,
+                    "typeid": 119,
                     "typename": "StyleVar",
                     "typedecl": "UI::StyleVar",
                     "typeflags": 0,
@@ -11293,7 +11340,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 118,
+                    "typeid": 119,
                     "typename": "StyleVar",
                     "typedecl": "UI::StyleVar",
                     "typeflags": 0,
@@ -11314,7 +11361,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 118,
+                    "typeid": 119,
                     "typename": "StyleVar",
                     "typedecl": "UI::StyleVar",
                     "typeflags": 0,
@@ -11503,7 +11550,7 @@
                     "name": "h"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -11533,7 +11580,7 @@
                     "name": "y"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -11625,7 +11672,7 @@
                     "name": "collapsed"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -11684,7 +11731,7 @@
                     "name": "is_open"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -11779,7 +11826,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850798,
+                    "typeid": 1140850799,
                     "typename": "Font",
                     "typedecl": "UI::Font@",
                     "typeflags": 0,
@@ -11799,7 +11846,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850798,
+                    "typeid": 1140850799,
                     "typename": "Font",
                     "typedecl": "UI::Font@",
                     "typeflags": 0,
@@ -12133,7 +12180,7 @@
                     "default": "0"
                 },
                 {
-                    "typeid": 1140850798,
+                    "typeid": 1140850799,
                     "typename": "Font",
                     "typedecl": "UI::Font@",
                     "typeflags": 0,
@@ -12457,7 +12504,7 @@
                     "name": "label"
                 },
                 {
-                    "typeid": 268438900,
+                    "typeid": 268438909,
                     "typename": "array",
                     "typedecl": "float[]",
                     "typeflags": 5,
@@ -12495,7 +12542,7 @@
                     "name": "label"
                 },
                 {
-                    "typeid": 268438900,
+                    "typeid": 268438909,
                     "typename": "array",
                     "typedecl": "float[]",
                     "typeflags": 5,
@@ -12865,7 +12912,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -12951,7 +12998,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 136,
+                    "typeid": 137,
                     "typename": "Key",
                     "typedecl": "UI::Key",
                     "typeflags": 0,
@@ -12970,7 +13017,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 136,
+                    "typeid": 137,
                     "typename": "Key",
                     "typedecl": "UI::Key",
                     "typeflags": 0,
@@ -12989,7 +13036,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 136,
+                    "typeid": 137,
                     "typename": "Key",
                     "typedecl": "UI::Key",
                     "typeflags": 0,
@@ -13054,7 +13101,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 136,
+                    "typeid": 137,
                     "typename": "Key",
                     "typedecl": "UI::Key",
                     "typeflags": 0,
@@ -13079,7 +13126,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13099,7 +13146,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13125,7 +13172,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13145,7 +13192,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13165,7 +13212,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13225,7 +13272,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 137,
+                    "typeid": 138,
                     "typename": "MouseButton",
                     "typedecl": "UI::MouseButton",
                     "typeflags": 0,
@@ -13568,7 +13615,7 @@
                     "default": "UI::InputTextFlags::None"
                 },
                 {
-                    "typeid": 1140850830,
+                    "typeid": 1140850831,
                     "typename": "InputTextCallback",
                     "typedecl": "UI::InputTextCallback@",
                     "typeflags": 0,
@@ -13615,7 +13662,7 @@
                     "default": "UI::InputTextFlags::None"
                 },
                 {
-                    "typeid": 1140850830,
+                    "typeid": 1140850831,
                     "typename": "InputTextCallback",
                     "typedecl": "UI::InputTextCallback@",
                     "typeflags": 0,
@@ -13659,7 +13706,7 @@
                     "default": "vec2(0, 0)"
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -13667,7 +13714,7 @@
                     "default": "UI::InputTextFlags::None"
                 },
                 {
-                    "typeid": 1140850830,
+                    "typeid": 1140850831,
                     "typename": "InputTextCallback",
                     "typedecl": "UI::InputTextCallback@",
                     "typeflags": 0,
@@ -13716,7 +13763,7 @@
                     "default": "vec2(0, 0)"
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -13724,7 +13771,7 @@
                     "default": "UI::InputTextFlags::None"
                 },
                 {
-                    "typeid": 1140850830,
+                    "typeid": 1140850831,
                     "typename": "InputTextCallback",
                     "typedecl": "UI::InputTextCallback@",
                     "typeflags": 0,
@@ -13914,7 +13961,7 @@
                     "default": "\"%.3f\""
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -13958,7 +14005,7 @@
                     "default": "\"%.3f\""
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -14002,7 +14049,7 @@
                     "default": "\"%.3f\""
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -14046,7 +14093,7 @@
                     "default": "\"%.3f\""
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -14098,7 +14145,7 @@
                     "default": "\"%.3f\""
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -15476,7 +15523,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850797,
+                    "typeid": 1140850798,
                     "typename": "Texture",
                     "typedecl": "UI::Texture@",
                     "typeflags": 0,
@@ -15495,7 +15542,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850797,
+                    "typeid": 1140850798,
                     "typename": "Texture",
                     "typedecl": "UI::Texture@",
                     "typeflags": 0,
@@ -15537,7 +15584,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850797,
+                    "typeid": 1140850798,
                     "typename": "Texture",
                     "typedecl": "UI::Texture@",
                     "typeflags": 0,
@@ -15680,7 +15727,7 @@
         {
             "ns": "UI",
             "name": "BeginTabBar",
-            "returntypedecl": "void",
+            "returntypedecl": "bool",
             "returntypeflags": 0,
             "args": [
                 {
@@ -15697,7 +15744,7 @@
                     "default": "UI::TabBarFlags::None"
                 }
             ],
-            "decl": "void BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)",
+            "decl": "bool BeginTabBar(const string&in id, int flags = UI::TabBarFlags::None)",
             "group": "UI",
             "desc": "Begins a multi-tab container.",
             "flags": []
@@ -15978,7 +16025,7 @@
         {
             "ns": "UI",
             "name": "TableGetSortSpecs",
-            "returntypeid": 1140850832,
+            "returntypeid": 1140850833,
             "returntypename": "TableSortSpecs",
             "returntypedecl": "UI::TableSortSpecs@",
             "returntypeflags": 0,
@@ -16044,7 +16091,7 @@
         {
             "ns": "UI",
             "name": "TableGetColumnFlags",
-            "returntypeid": 130,
+            "returntypeid": 131,
             "returntypename": "TableColumnFlags",
             "returntypedecl": "UI::TableColumnFlags",
             "returntypeflags": 0,
@@ -16090,7 +16137,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 131,
+                    "typeid": 132,
                     "typename": "TableBgTarget",
                     "typedecl": "UI::TableBgTarget",
                     "typeflags": 0,
@@ -16355,7 +16402,7 @@
                     "name": "size"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -16395,7 +16442,7 @@
                     "name": "size"
                 },
                 {
-                    "typeid": 135,
+                    "typeid": 136,
                     "typename": "Cond",
                     "typedecl": "UI::Cond",
                     "typeflags": 0,
@@ -16433,7 +16480,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 140,
+                    "typeid": 141,
                     "typename": "MouseCursor",
                     "typedecl": "UI::MouseCursor",
                     "typeflags": 0,
@@ -16530,7 +16577,7 @@
                     "name": "nod"
                 },
                 {
-                    "typeid": 1140850800,
+                    "typeid": 1140850801,
                     "typename": "NodTreeMemberCallback",
                     "typedecl": "UI::NodTreeMemberCallback@",
                     "typeflags": 0,
@@ -16960,7 +17007,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -16994,21 +17041,21 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
                     "name": "axis"
                 },
                 {
-                    "typeid": 1879051637,
+                    "typeid": 1879051646,
                     "typename": "array",
                     "typedecl": "const double[]@",
                     "typeflags": 0,
                     "name": "values"
                 },
                 {
-                    "typeid": 1879051630,
+                    "typeid": 1879051639,
                     "typename": "array",
                     "typedecl": "const string[]@",
                     "typeflags": 0,
@@ -17035,7 +17082,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -17052,7 +17099,7 @@
                     "name": "v_max"
                 },
                 {
-                    "typeid": 1879051630,
+                    "typeid": 1879051639,
                     "typename": "array",
                     "typedecl": "const string[]@",
                     "typeflags": 0,
@@ -17079,7 +17126,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -17096,7 +17143,7 @@
                     "name": "v_max"
                 },
                 {
-                    "typeid": 155,
+                    "typeid": 156,
                     "typename": "Cond",
                     "typedecl": "UI::Plot::Cond",
                     "typeflags": 0,
@@ -17117,7 +17164,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -17143,14 +17190,14 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
                     "name": "axis"
                 },
                 {
-                    "typeid": 152,
+                    "typeid": 153,
                     "typename": "Scale",
                     "typedecl": "UI::Plot::Scale",
                     "typeflags": 0,
@@ -17169,7 +17216,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -17198,7 +17245,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -17285,7 +17332,7 @@
                     "name": "y_max"
                 },
                 {
-                    "typeid": 155,
+                    "typeid": 156,
                     "typename": "Cond",
                     "typedecl": "UI::Plot::Cond",
                     "typeflags": 0,
@@ -17306,7 +17353,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 149,
+                    "typeid": 150,
                     "typename": "Location",
                     "typedecl": "UI::Plot::Location",
                     "typeflags": 0,
@@ -17331,7 +17378,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 149,
+                    "typeid": 150,
                     "typename": "Location",
                     "typedecl": "UI::Plot::Location",
                     "typeflags": 0,
@@ -17356,7 +17403,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 156,
+                    "typeid": 157,
                     "typename": "Colormap",
                     "typedecl": "UI::Plot::Colormap",
                     "typeflags": 0,
@@ -17445,7 +17492,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 153,
+                    "typeid": 154,
                     "typename": "Marker",
                     "typedecl": "UI::Plot::Marker",
                     "typeflags": 0,
@@ -17567,7 +17614,7 @@
                     "default": "UI::Plot::ColormapScaleFlags::None"
                 },
                 {
-                    "typeid": 156,
+                    "typeid": 157,
                     "typename": "Colormap",
                     "typedecl": "UI::Plot::Colormap",
                     "typeflags": 0,
@@ -17594,7 +17641,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17638,14 +17685,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17677,7 +17724,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17723,14 +17770,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17770,21 +17817,21 @@
                     "desc": "Should be the same as the `label_id` of the associated line or bar plot."
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "ys"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17817,28 +17864,28 @@
                     "desc": "Should be the same as the `label_id` of the associated line or bar plot."
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "ys"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "neg"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17870,7 +17917,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17921,14 +17968,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -17967,21 +18014,21 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "ys1"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18013,7 +18060,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18057,14 +18104,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18089,14 +18136,14 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1879051630,
+                    "typeid": 1879051639,
                     "typename": "array",
                     "typedecl": "const string[]@",
                     "typeflags": 0,
                     "name": "label_ids"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18141,7 +18188,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18191,14 +18238,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18236,7 +18283,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18280,14 +18327,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18312,14 +18359,14 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1879051630,
+                    "typeid": 1879051639,
                     "typename": "array",
                     "typedecl": "const string[]@",
                     "typeflags": 0,
                     "name": "label_ids"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18387,7 +18434,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18469,7 +18516,7 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18528,14 +18575,14 @@
                     "name": "label_id"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
                     "name": "xs"
                 },
                 {
-                    "typeid": 1879051636,
+                    "typeid": 1879051645,
                     "typename": "array",
                     "typedecl": "const float[]@",
                     "typeflags": 0,
@@ -18592,7 +18639,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18611,14 +18658,14 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
                     "name": "x_axis"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18646,7 +18693,7 @@
                     "name": "pix"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18654,7 +18701,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18686,7 +18733,7 @@
                     "name": "y"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18694,7 +18741,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18723,7 +18770,7 @@
                     "name": "plt"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18731,7 +18778,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18763,7 +18810,7 @@
                     "name": "y"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18771,7 +18818,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18819,7 +18866,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18827,7 +18874,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18849,7 +18896,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18857,7 +18904,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18888,7 +18935,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18931,7 +18978,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18939,7 +18986,7 @@
                     "default": "UI::Plot::Axis::Auto"
                 },
                 {
-                    "typeid": 147,
+                    "typeid": 148,
                     "typename": "Axis",
                     "typedecl": "UI::Plot::Axis",
                     "typeflags": 0,
@@ -18976,7 +19023,7 @@
                     "default": "true"
                 },
                 {
-                    "typeid": 155,
+                    "typeid": 156,
                     "typename": "Cond",
                     "typedecl": "UI::Plot::Cond",
                     "typeflags": 0,
@@ -19006,7 +19053,7 @@
                     "name": "str"
                 },
                 {
-                    "typeid": 1140850798,
+                    "typeid": 1140850799,
                     "typename": "Font",
                     "typedecl": "UI::Font@",
                     "typeflags": 0,
@@ -19034,7 +19081,7 @@
         {
             "ns": "UI",
             "name": "GetBackgroundDrawList",
-            "returntypeid": 1140850857,
+            "returntypeid": 1140850858,
             "returntypename": "DrawList",
             "returntypedecl": "UI::DrawList@",
             "returntypeflags": 0,
@@ -19047,7 +19094,7 @@
         {
             "ns": "UI",
             "name": "GetForegroundDrawList",
-            "returntypeid": 1140850857,
+            "returntypeid": 1140850858,
             "returntypename": "DrawList",
             "returntypedecl": "UI::DrawList@",
             "returntypeflags": 0,
@@ -19060,7 +19107,7 @@
         {
             "ns": "UI",
             "name": "GetWindowDrawList",
-            "returntypeid": 1140850857,
+            "returntypeid": 1140850858,
             "returntypename": "DrawList",
             "returntypedecl": "UI::DrawList@",
             "returntypeflags": 0,
@@ -19683,12 +19730,14 @@
                     "name": "name"
                 },
                 {
-                    "typedecl": "?",
-                    "typeflags": 5,
+                    "typeid": 1140850701,
+                    "typename": "CMwNod",
+                    "typedecl": "CMwNod@",
+                    "typeflags": 0,
                     "name": ""
                 }
             ],
-            "decl": "void ExploreNod(const string&in name, const ?&in)",
+            "decl": "void ExploreNod(const string&in name, CMwNod@)",
             "group": "Core",
             "desc": "Opens the Nod Explorer with the given nod and the given tab name.",
             "flags": []
@@ -19729,39 +19778,21 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typedecl": "?",
-                    "typeflags": 5,
+                    "typeid": 1140850701,
+                    "typename": "CMwNod",
+                    "typedecl": "CMwNod@",
+                    "typeflags": 0,
                     "name": ""
                 }
             ],
-            "decl": "void ExploreNod(const ?&in)",
+            "decl": "void ExploreNod(CMwNod@)",
             "group": "Core",
             "desc": "Opens the Nod Explorer with the given nod.",
             "flags": []
         },
         {
-            "name": "OpenplanetHasFullPermissions",
-            "returntypedecl": "bool",
-            "returntypeflags": 0,
-            "args": [],
-            "decl": "bool OpenplanetHasFullPermissions()",
-            "group": "Core",
-            "desc": "Returns true if Openplanet has full permissions. (On Trackmania, this means having the Club Edition of the game.)",
-            "flags": []
-        },
-        {
-            "name": "OpenplanetHasPaidPermissions",
-            "returntypedecl": "bool",
-            "returntypeflags": 0,
-            "args": [],
-            "decl": "bool OpenplanetHasPaidPermissions()",
-            "group": "Core",
-            "desc": "Returns true if Openplanet has (at least) paid permissions. (On Trackmania, this means having the Standard or Club Edition of the game.)",
-            "flags": []
-        },
-        {
             "name": "GetApp",
-            "returntypeid": 1140851283,
+            "returntypeid": 1140851286,
             "returntypename": "CGameCtnApp",
             "returntypedecl": "CGameCtnApp@",
             "returntypeflags": 0,
@@ -19773,7 +19804,7 @@
         },
         {
             "name": "GetCmdBufferCore",
-            "returntypeid": 1140851036,
+            "returntypeid": 1140851037,
             "returntypename": "CMwCmdBufferCore",
             "returntypedecl": "CMwCmdBufferCore@",
             "returntypeflags": 0,
@@ -19785,7 +19816,7 @@
         },
         {
             "name": "GetSystemConfig",
-            "returntypeid": 1140852515,
+            "returntypeid": 1140852518,
             "returntypename": "CSystemConfig",
             "returntypedecl": "CSystemConfig@",
             "returntypeflags": 0,
@@ -19797,7 +19828,7 @@
         },
         {
             "name": "GetFidFromNod",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -19896,7 +19927,7 @@
         {
             "ns": "Fids",
             "name": "GetResource",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -19917,7 +19948,7 @@
         {
             "ns": "Fids",
             "name": "GetProgramData",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -19938,7 +19969,7 @@
         {
             "ns": "Fids",
             "name": "GetUser",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -19959,7 +19990,7 @@
         {
             "ns": "Fids",
             "name": "GetGame",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -19980,7 +20011,7 @@
         {
             "ns": "Fids",
             "name": "GetFake",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
@@ -20001,7 +20032,7 @@
         {
             "ns": "Fids",
             "name": "GetResourceFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
@@ -20022,7 +20053,7 @@
         {
             "ns": "Fids",
             "name": "GetProgramDataFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
@@ -20043,7 +20074,7 @@
         {
             "ns": "Fids",
             "name": "GetUserFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
@@ -20064,7 +20095,7 @@
         {
             "ns": "Fids",
             "name": "GetGameFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
@@ -20085,7 +20116,7 @@
         {
             "ns": "Fids",
             "name": "GetFakeFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
@@ -20112,7 +20143,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852519,
+                    "typeid": 1140852522,
                     "typename": "CSystemFidFile",
                     "typedecl": "CSystemFidFile@",
                     "typeflags": 0,
@@ -20131,7 +20162,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852519,
+                    "typeid": 1140852522,
                     "typename": "CSystemFidFile",
                     "typedecl": "CSystemFidFile@",
                     "typeflags": 0,
@@ -20159,7 +20190,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852519,
+                    "typeid": 1140852522,
                     "typename": "CSystemFidFile",
                     "typedecl": "CSystemFidFile@",
                     "typeflags": 0,
@@ -20178,7 +20209,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852518,
+                    "typeid": 1140852521,
                     "typename": "CSystemFidsFolder",
                     "typedecl": "CSystemFidsFolder@",
                     "typeflags": 0,
@@ -20199,13 +20230,13 @@
         {
             "ns": "Fids",
             "name": "GetFidsFile",
-            "returntypeid": 1140852519,
+            "returntypeid": 1140852522,
             "returntypename": "CSystemFidFile",
             "returntypedecl": "CSystemFidFile@",
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852518,
+                    "typeid": 1140852521,
                     "typename": "CSystemFidsFolder",
                     "typedecl": "CSystemFidsFolder@",
                     "typeflags": 0,
@@ -20227,13 +20258,13 @@
         {
             "ns": "Fids",
             "name": "GetFidsFolder",
-            "returntypeid": 1140852518,
+            "returntypeid": 1140852521,
             "returntypename": "CSystemFidsFolder",
             "returntypedecl": "CSystemFidsFolder@",
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140852518,
+                    "typeid": 1140852521,
                     "typename": "CSystemFidsFolder",
                     "typedecl": "CSystemFidsFolder@",
                     "typeflags": 0,
@@ -20674,7 +20705,7 @@
                 },
                 {
                     "name": "GetKeys",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -20738,7 +20769,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -20753,7 +20784,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -20813,7 +20844,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -20828,7 +20859,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -20905,7 +20936,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -20920,7 +20951,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -20997,7 +21028,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21012,7 +21043,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21038,7 +21069,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21159,7 +21190,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21174,7 +21205,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21234,7 +21265,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21249,7 +21280,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21309,7 +21340,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21324,7 +21355,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21384,7 +21415,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21399,7 +21430,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21423,7 +21454,7 @@
             "props": []
         },
         {
-            "id": 268435627,
+            "id": 268435628,
             "name": "array",
             "group": "Core",
             "desc": "The main array type used in Openplanet. For usage information, see [Angelscript's documentation](https://www.angelcode.com/angelscript/sdk/docs/manual/doc_datatypes_arrays.html). Note that the members are not named the same in Openplanet as they are normally in Angelscript.",
@@ -21433,7 +21464,7 @@
                     "type": 3,
                     "func": {
                         "name": "$beh3",
-                        "returntypeid": 1342177451,
+                        "returntypeid": 1342177452,
                         "returntypename": "array",
                         "returntypedecl": "T[]@",
                         "returntypeflags": 0,
@@ -21451,7 +21482,7 @@
                     "type": 3,
                     "func": {
                         "name": "$beh3",
-                        "returntypeid": 1342177451,
+                        "returntypeid": 1342177452,
                         "returntypename": "array",
                         "returntypedecl": "T[]@",
                         "returntypeflags": 0,
@@ -21474,7 +21505,7 @@
                     "type": 3,
                     "func": {
                         "name": "$beh3",
-                        "returntypeid": 1342177451,
+                        "returntypeid": 1342177452,
                         "returntypename": "array",
                         "returntypedecl": "T[]@",
                         "returntypeflags": 0,
@@ -21490,7 +21521,7 @@
                                 "name": "length"
                             },
                             {
-                                "typeid": 67112306,
+                                "typeid": 67112315,
                                 "typename": "T",
                                 "typedecl": "T",
                                 "typeflags": 5,
@@ -21607,7 +21638,7 @@
                     "type": 4,
                     "func": {
                         "name": "$list",
-                        "returntypeid": 1342177451,
+                        "returntypeid": 1342177452,
                         "returntypename": "array",
                         "returntypedecl": "T[]@",
                         "returntypeflags": 0,
@@ -21630,7 +21661,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -21645,7 +21676,7 @@
                 },
                 {
                     "name": "opIndex",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21693,7 +21724,7 @@
                 },
                 {
                     "name": "opForValue0",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 7,
@@ -21721,13 +21752,13 @@
                 },
                 {
                     "name": "opAssign",
-                    "returntypeid": 268435627,
+                    "returntypeid": 268435628,
                     "returntypename": "array",
                     "returntypedecl": "T[]",
                     "returntypeflags": 3,
                     "args": [
                         {
-                            "typeid": 268435627,
+                            "typeid": 268435628,
                             "typename": "array",
                             "typedecl": "T[]",
                             "typeflags": 5,
@@ -21747,7 +21778,7 @@
                             "name": "index"
                         },
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21767,7 +21798,7 @@
                             "name": "index"
                         },
                         {
-                            "typeid": 268435627,
+                            "typeid": 268435628,
                             "typename": "array",
                             "typedecl": "T[]",
                             "typeflags": 7,
@@ -21782,7 +21813,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21918,7 +21949,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21938,7 +21969,7 @@
                             "name": "startAt"
                         },
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21953,7 +21984,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21973,7 +22004,7 @@
                             "name": "startAt"
                         },
                         {
-                            "typeid": 67112306,
+                            "typeid": 67112315,
                             "typename": "T",
                             "typedecl": "T",
                             "typeflags": 5,
@@ -21988,7 +22019,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 268435627,
+                            "typeid": 268435628,
                             "typename": "array",
                             "typedecl": "T[]",
                             "typeflags": 5,
@@ -22161,7 +22192,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67109220,
+                                "typeid": 67109221,
                                 "typename": "SConstString",
                                 "typedecl": "SConstString",
                                 "typeflags": 5,
@@ -22179,7 +22210,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67109221,
+                                "typeid": 67109222,
                                 "typename": "SConstStringInt",
                                 "typedecl": "SConstStringInt",
                                 "typeflags": 5,
@@ -22673,7 +22704,7 @@
                 },
                 {
                     "name": "Split",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -22771,7 +22802,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67109221,
+                                "typeid": 67109222,
                                 "typename": "SConstStringInt",
                                 "typedecl": "SConstStringInt",
                                 "typeflags": 5,
@@ -23453,7 +23484,7 @@
                 },
                 {
                     "name": "GetKeys",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -28637,7 +28668,7 @@
             "id": 67108916,
             "name": "Randomizer",
             "group": "Math",
-            "desc": "A randomizer that can be seeded with a specific seed. The default constructor uses the seed 5489.",
+            "desc": "A pseudo-random randomizer that can be seeded with a specific seed. The default constructor uses the seed 5489. Do not use this for secret values, use the `Crypto` API instead.",
             "flags": [],
             "behaviors": [
                 {
@@ -28696,6 +28727,32 @@
                 }
             ],
             "methods": [
+                {
+                    "name": "Seed",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [],
+                    "decl": "void Seed()",
+                    "group": "",
+                    "desc": "Re-seeds the randomizer with the default seed 5489.",
+                    "flags": []
+                },
+                {
+                    "name": "Seed",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typedecl": "uint64",
+                            "typeflags": 0,
+                            "name": "seed"
+                        }
+                    ],
+                    "decl": "void Seed(uint64 seed)",
+                    "group": "",
+                    "desc": "Re-seeds the randomizer with the given seed.",
+                    "flags": []
+                },
                 {
                     "name": "Int",
                     "returntypedecl": "int",
@@ -28859,6 +28916,22 @@
             "behaviors": [],
             "methods": [
                 {
+                    "name": "Fail",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void Fail(const string&in message = \"\")"
+                },
+                {
                     "name": "AssertTrue",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
@@ -28909,8 +28982,8 @@
                             "typeid": 67108895,
                             "typename": "ref",
                             "typedecl": "ref",
-                            "typeflags": 0,
-                            "name": ""
+                            "typeflags": 1,
+                            "name": "actual"
                         },
                         {
                             "typeid": 67108890,
@@ -28921,7 +28994,7 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertNull(ref, const string&in message = \"\")"
+                    "decl": "void AssertNull(ref&in actual, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertNotNull",
@@ -28932,8 +29005,8 @@
                             "typeid": 67108895,
                             "typename": "ref",
                             "typedecl": "ref",
-                            "typeflags": 0,
-                            "name": ""
+                            "typeflags": 1,
+                            "name": "actual"
                         },
                         {
                             "typeid": 67108890,
@@ -28944,7 +29017,67 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertNotNull(ref, const string&in message = \"\")"
+                    "decl": "void AssertNotNull(ref&in actual, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108895,
+                            "typename": "ref",
+                            "typedecl": "ref",
+                            "typeflags": 1,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108895,
+                            "typename": "ref",
+                            "typedecl": "ref",
+                            "typeflags": 1,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSame(ref&in actual, ref&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108895,
+                            "typename": "ref",
+                            "typedecl": "ref",
+                            "typeflags": 1,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108895,
+                            "typename": "ref",
+                            "typedecl": "ref",
+                            "typeflags": 1,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSame(ref&in actual, ref&in notExpected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertSame",
@@ -29160,13 +29293,17 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typedecl": "float",
-                            "typeflags": 0,
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
                             "name": "actual"
                         },
                         {
-                            "typedecl": "float",
-                            "typeflags": 0,
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
                             "name": "expected"
                         },
                         {
@@ -29178,10 +29315,160 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertSame(float actual, float expected, const string&in message = \"\")"
+                    "decl": "void AssertSame(const vec2&in actual, const vec2&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSame(const vec3&in actual, const vec3&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSame(const vec4&in actual, const vec4&in expected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSameApprox(const vec2&in actual, const vec2&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSameApprox(const vec3&in actual, const vec3&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSameApprox(const vec4&in actual, const vec4&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSame",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [
@@ -29204,7 +29491,7 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertSameApprox(float actual, float expected, const string&in message = \"\")"
+                    "decl": "void AssertSame(float actual, float expected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertSame",
@@ -29231,6 +29518,32 @@
                         }
                     ],
                     "decl": "void AssertSame(double actual, double expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typedecl": "float",
+                            "typeflags": 0,
+                            "name": "actual"
+                        },
+                        {
+                            "typedecl": "float",
+                            "typeflags": 0,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertSameApprox(float actual, float expected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertSameApprox",
@@ -29502,13 +29815,17 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typedecl": "float",
-                            "typeflags": 0,
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
                             "name": "actual"
                         },
                         {
-                            "typedecl": "float",
-                            "typeflags": 0,
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
                             "name": "notExpected"
                         },
                         {
@@ -29520,10 +29837,160 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertNotSame(float actual, float notExpected, const string&in message = \"\")"
+                    "decl": "void AssertNotSame(const vec2&in actual, const vec2&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSame(const vec3&in actual, const vec3&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSame",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSame(const vec4&in actual, const vec4&in notExpected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertNotSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108904,
+                            "typename": "vec2",
+                            "typedecl": "vec2",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSameApprox(const vec2&in actual, const vec2&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108905,
+                            "typename": "vec3",
+                            "typedecl": "vec3",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSameApprox(const vec3&in actual, const vec3&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108906,
+                            "typename": "vec4",
+                            "typedecl": "vec4",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSameApprox(const vec4&in actual, const vec4&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSame",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [
@@ -29546,7 +30013,7 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void AssertNotSameApprox(float actual, float notExpected, const string&in message = \"\")"
+                    "decl": "void AssertNotSame(float actual, float notExpected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertNotSame",
@@ -29573,6 +30040,32 @@
                         }
                     ],
                     "decl": "void AssertNotSame(double actual, double notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotSameApprox",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typedecl": "float",
+                            "typeflags": 0,
+                            "name": "actual"
+                        },
+                        {
+                            "typedecl": "float",
+                            "typeflags": 0,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotSameApprox(float actual, float notExpected, const string&in message = \"\")"
                 },
                 {
                     "name": "AssertNotSameApprox",
@@ -29629,6 +30122,232 @@
                         }
                     ],
                     "decl": "void AssertNotSame(const string&in actual, const string&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertEmpty",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertEmpty(const string&in actual, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotEmpty",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotEmpty(const string&in actual, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertStartsWith",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertStartsWith(const string&in actual, const string&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotStartsWith",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotStartsWith(const string&in actual, const string&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertContains",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertContains(const string&in actual, const string&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotContains",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotContains(const string&in actual, const string&in notExpected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertEndsWith",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "expected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertEndsWith(const string&in actual, const string&in expected, const string&in message = \"\")"
+                },
+                {
+                    "name": "AssertNotEndsWith",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "actual"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "notExpected"
+                        },
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "message",
+                            "default": "\"\""
+                        }
+                    ],
+                    "decl": "void AssertNotEndsWith(const string&in actual, const string&in notExpected, const string&in message = \"\")"
                 }
             ],
             "props": []
@@ -31469,7 +32188,7 @@
             "methods": [
                 {
                     "name": "get_Members",
-                    "returntypeid": 1879051638,
+                    "returntypeid": 1879051647,
                     "returntypename": "array",
                     "returntypedecl": "const Reflection::MwMemberInfo@[]@",
                     "returntypeflags": 0,
@@ -32013,7 +32732,7 @@
                 },
                 {
                     "name": "get_Blocks",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -32022,7 +32741,7 @@
                 },
                 {
                     "name": "get_Dependencies",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -32031,7 +32750,7 @@
                 },
                 {
                     "name": "get_OptionalDependencies",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -32142,7 +32861,7 @@
                 },
                 {
                     "name": "GetSettings",
-                    "returntypeid": 1342180727,
+                    "returntypeid": 1342180736,
                     "returntypename": "array",
                     "returntypedecl": "Meta::PluginSetting@[]@",
                     "returntypeflags": 0,
@@ -32296,7 +33015,7 @@
                 },
                 {
                     "name": "TopologicalSort",
-                    "returntypeid": 1342180728,
+                    "returntypeid": 1342180737,
                     "returntypename": "array",
                     "returntypedecl": "Meta::PluginIndexItem[]@",
                     "returntypeflags": 0,
@@ -32765,7 +33484,7 @@
                 },
                 {
                     "name": "CurrentBufferBool",
-                    "returntypeid": 268438905,
+                    "returntypeid": 268438914,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<bool>",
                     "returntypeflags": 3,
@@ -32781,7 +33500,7 @@
                 },
                 {
                     "name": "CurrentBufferNod",
-                    "returntypeid": 268438906,
+                    "returntypeid": 268438915,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<CMwNod@>",
                     "returntypeflags": 3,
@@ -32797,7 +33516,7 @@
                 },
                 {
                     "name": "CurrentBufferEnum",
-                    "returntypeid": 268438907,
+                    "returntypeid": 268438916,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<int>",
                     "returntypeflags": 3,
@@ -32813,7 +33532,7 @@
                 },
                 {
                     "name": "CurrentBufferIso4",
-                    "returntypeid": 268435628,
+                    "returntypeid": 268435629,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<iso4>",
                     "returntypeflags": 3,
@@ -32829,7 +33548,7 @@
                 },
                 {
                     "name": "CurrentBufferVec2",
-                    "returntypeid": 268438908,
+                    "returntypeid": 268438917,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<vec2>",
                     "returntypeflags": 3,
@@ -32845,7 +33564,7 @@
                 },
                 {
                     "name": "CurrentBufferVec3",
-                    "returntypeid": 268435629,
+                    "returntypeid": 268435630,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<vec3>",
                     "returntypeflags": 3,
@@ -32861,7 +33580,7 @@
                 },
                 {
                     "name": "CurrentBufferInt2",
-                    "returntypeid": 268435630,
+                    "returntypeid": 268435631,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<int2>",
                     "returntypeflags": 3,
@@ -32877,7 +33596,7 @@
                 },
                 {
                     "name": "CurrentBufferInt3",
-                    "returntypeid": 268435631,
+                    "returntypeid": 268435632,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<int3>",
                     "returntypeflags": 3,
@@ -32893,7 +33612,7 @@
                 },
                 {
                     "name": "CurrentBufferNat3",
-                    "returntypeid": 268435632,
+                    "returntypeid": 268435633,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<nat3>",
                     "returntypeflags": 3,
@@ -32909,7 +33628,7 @@
                 },
                 {
                     "name": "CurrentBufferInt",
-                    "returntypeid": 268438907,
+                    "returntypeid": 268438916,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<int>",
                     "returntypeflags": 3,
@@ -32925,7 +33644,7 @@
                 },
                 {
                     "name": "CurrentBufferUint",
-                    "returntypeid": 268438909,
+                    "returntypeid": 268438918,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<uint>",
                     "returntypeflags": 3,
@@ -32941,7 +33660,7 @@
                 },
                 {
                     "name": "CurrentBufferFloat",
-                    "returntypeid": 268438910,
+                    "returntypeid": 268438919,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<float>",
                     "returntypeflags": 3,
@@ -32957,7 +33676,7 @@
                 },
                 {
                     "name": "CurrentBufferString",
-                    "returntypeid": 268435633,
+                    "returntypeid": 268435634,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<string>",
                     "returntypeflags": 3,
@@ -32973,7 +33692,7 @@
                 },
                 {
                     "name": "CurrentBufferWString",
-                    "returntypeid": 268435634,
+                    "returntypeid": 268435635,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<wstring>",
                     "returntypeflags": 3,
@@ -32989,7 +33708,7 @@
                 },
                 {
                     "name": "CurrentBufferId",
-                    "returntypeid": 268435635,
+                    "returntypeid": 268435636,
                     "returntypename": "MwFastBuffer",
                     "returntypedecl": "MwFastBuffer<MwId>",
                     "returntypeflags": 3,
@@ -33063,7 +33782,7 @@
             "methods": [
                 {
                     "name": "Get",
-                    "returntypeid": 67112306,
+                    "returntypeid": 67112315,
                     "returntypename": "T",
                     "returntypedecl": "T",
                     "returntypeflags": 3,
@@ -33129,7 +33848,7 @@
             "methods": [
                 {
                     "name": "opIndex",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -39236,7 +39955,7 @@
         },
         {
             "ns": "IO",
-            "id": 67108959,
+            "id": 67108960,
             "name": "File",
             "group": "IO",
             "desc": "Manages a file reading or writing stream.",
@@ -39249,7 +39968,10 @@
                         "returntypedecl": "void",
                         "returntypeflags": 0,
                         "args": [],
-                        "decl": "~File()"
+                        "decl": "~File()",
+                        "group": "",
+                        "desc": "The destructor automatically closes the file if it was opened.",
+                        "flags": []
                     }
                 },
                 {
@@ -39259,7 +39981,10 @@
                         "returntypedecl": "void",
                         "returntypeflags": 0,
                         "args": [],
-                        "decl": "File()"
+                        "decl": "File()",
+                        "group": "",
+                        "desc": "Create a new File object without any filename and without opening it.",
+                        "flags": []
                     }
                 },
                 {
@@ -39277,7 +40002,10 @@
                                 "name": "filename"
                             }
                         ],
-                        "decl": "File(const string&in filename)"
+                        "decl": "File(const string&in filename)",
+                        "group": "",
+                        "desc": "Create a new File object with the given filename without opening it.",
+                        "flags": []
                     }
                 },
                 {
@@ -39293,48 +40021,54 @@
                                 "typedecl": "string",
                                 "typeflags": 5,
                                 "name": "filename"
-                            },
-                            {
-                                "typeid": 93,
-                                "typename": "FileMode",
-                                "typedecl": "IO::FileMode",
-                                "typeflags": 0,
-                                "name": "mode"
-                            }
-                        ],
-                        "decl": "File(const string&in filename, IO::FileMode mode)"
-                    }
-                },
-                {
-                    "type": 0,
-                    "func": {
-                        "name": "$beh0",
-                        "returntypedecl": "void",
-                        "returntypeflags": 0,
-                        "args": [
-                            {
-                                "typeid": 67108890,
-                                "typename": "string",
-                                "typedecl": "string",
-                                "typeflags": 5,
-                                "name": "filename"
-                            },
-                            {
-                                "typeid": 93,
-                                "typename": "FileMode",
-                                "typedecl": "IO::FileMode",
-                                "typeflags": 0,
-                                "name": "mode"
                             },
                             {
                                 "typeid": 94,
+                                "typename": "FileMode",
+                                "typedecl": "IO::FileMode",
+                                "typeflags": 0,
+                                "name": "mode"
+                            }
+                        ],
+                        "decl": "File(const string&in filename, IO::FileMode mode)",
+                        "group": "",
+                        "desc": "Create a new File object with the given filename and also open it in the given mode.",
+                        "flags": []
+                    }
+                },
+                {
+                    "type": 0,
+                    "func": {
+                        "name": "$beh0",
+                        "returntypedecl": "void",
+                        "returntypeflags": 0,
+                        "args": [
+                            {
+                                "typeid": 67108890,
+                                "typename": "string",
+                                "typedecl": "string",
+                                "typeflags": 5,
+                                "name": "filename"
+                            },
+                            {
+                                "typeid": 94,
+                                "typename": "FileMode",
+                                "typedecl": "IO::FileMode",
+                                "typeflags": 0,
+                                "name": "mode"
+                            },
+                            {
+                                "typeid": 95,
                                 "typename": "ShareMode",
                                 "typedecl": "IO::ShareMode",
                                 "typeflags": 0,
                                 "name": "share"
                             }
                         ],
-                        "decl": "File(const string&in filename, IO::FileMode mode, IO::ShareMode share)"
+                        "decl": "File(const string&in filename, IO::FileMode mode, IO::ShareMode share)",
+                        "group": "",
+                        "desc": "Create a new File object with the given filename and also open it in the given modes.",
+                        "flags": []
                     }
                 }
             ],
@@ -39345,14 +40079,17 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 93,
+                            "typeid": 94,
                             "typename": "FileMode",
                             "typedecl": "IO::FileMode",
                             "typeflags": 0,
                             "name": "mode"
                         }
                     ],
-                    "decl": "void Open(IO::FileMode mode)"
+                    "decl": "void Open(IO::FileMode mode)",
+                    "group": "",
+                    "desc": "Open the file in the given mode.",
+                    "flags": []
                 },
                 {
                     "name": "Open",
@@ -39365,91 +40102,115 @@
                             "typedecl": "string",
                             "typeflags": 5,
                             "name": "filename"
-                        },
-                        {
-                            "typeid": 93,
-                            "typename": "FileMode",
-                            "typedecl": "IO::FileMode",
-                            "typeflags": 0,
-                            "name": "mode"
-                        }
-                    ],
-                    "decl": "void Open(const string&in filename, IO::FileMode mode)"
-                },
-                {
-                    "name": "Open",
-                    "returntypedecl": "void",
-                    "returntypeflags": 0,
-                    "args": [
-                        {
-                            "typeid": 67108890,
-                            "typename": "string",
-                            "typedecl": "string",
-                            "typeflags": 5,
-                            "name": "filename"
-                        },
-                        {
-                            "typeid": 93,
-                            "typename": "FileMode",
-                            "typedecl": "IO::FileMode",
-                            "typeflags": 0,
-                            "name": "mode"
                         },
                         {
                             "typeid": 94,
+                            "typename": "FileMode",
+                            "typedecl": "IO::FileMode",
+                            "typeflags": 0,
+                            "name": "mode"
+                        }
+                    ],
+                    "decl": "void Open(const string&in filename, IO::FileMode mode)",
+                    "group": "",
+                    "desc": "Open the file at the given filename in the given mode.",
+                    "flags": []
+                },
+                {
+                    "name": "Open",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 67108890,
+                            "typename": "string",
+                            "typedecl": "string",
+                            "typeflags": 5,
+                            "name": "filename"
+                        },
+                        {
+                            "typeid": 94,
+                            "typename": "FileMode",
+                            "typedecl": "IO::FileMode",
+                            "typeflags": 0,
+                            "name": "mode"
+                        },
+                        {
+                            "typeid": 95,
                             "typename": "ShareMode",
                             "typedecl": "IO::ShareMode",
                             "typeflags": 0,
                             "name": "share"
                         }
                     ],
-                    "decl": "void Open(const string&in filename, IO::FileMode mode, IO::ShareMode share)"
+                    "decl": "void Open(const string&in filename, IO::FileMode mode, IO::ShareMode share)",
+                    "group": "",
+                    "desc": "Open the file at the given filename in the given modes.",
+                    "flags": []
                 },
                 {
                     "name": "Close",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "void Close()"
+                    "decl": "void Close()",
+                    "group": "",
+                    "desc": "Close the file.",
+                    "flags": []
                 },
                 {
                     "name": "Size",
                     "returntypedecl": "uint64",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "uint64 Size()"
+                    "decl": "uint64 Size()",
+                    "group": "",
+                    "desc": "Get the total size of the file in bytes.",
+                    "flags": []
                 },
                 {
                     "name": "EOF",
                     "returntypedecl": "bool",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "bool EOF()"
+                    "decl": "bool EOF()",
+                    "group": "",
+                    "desc": "Returns true if the file cursor is at the end of the file.",
+                    "flags": []
                 },
                 {
                     "name": "Flush",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "void Flush()"
+                    "decl": "void Flush()",
+                    "group": "",
+                    "desc": "Flushes any buffered data to the file.",
+                    "flags": []
                 },
                 {
                     "name": "GetMode",
-                    "returntypeid": 93,
+                    "returntypeid": 94,
                     "returntypename": "FileMode",
                     "returntypedecl": "IO::FileMode",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "IO::FileMode GetMode()"
+                    "decl": "IO::FileMode GetMode()",
+                    "group": "",
+                    "desc": "Returns the file mode that the file was opened with.",
+                    "flags": []
                 },
                 {
                     "name": "GetShareMode",
-                    "returntypeid": 94,
+                    "returntypeid": 95,
                     "returntypename": "ShareMode",
                     "returntypedecl": "IO::ShareMode",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "IO::ShareMode GetShareMode()"
+                    "decl": "IO::ShareMode GetShareMode()",
+                    "group": "",
+                    "desc": "Returns the share mode that the file was opened with.",
+                    "flags": []
                 },
                 {
                     "name": "SetPos",
@@ -39462,14 +40223,20 @@
                             "name": "pos"
                         }
                     ],
-                    "decl": "void SetPos(uint64 pos)"
+                    "decl": "void SetPos(uint64 pos)",
+                    "group": "",
+                    "desc": "Seeks the file cursor to the given absolute position.",
+                    "flags": []
                 },
                 {
                     "name": "Pos",
                     "returntypedecl": "uint64",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "uint64 Pos()"
+                    "decl": "uint64 Pos()",
+                    "group": "",
+                    "desc": "Returns the current file cursor position in bytes.",
+                    "flags": []
                 },
                 {
                     "name": "Read",
@@ -39484,7 +40251,10 @@
                             "name": "size"
                         }
                     ],
-                    "decl": "MemoryBuffer@ Read(uint64 size)"
+                    "decl": "MemoryBuffer@ Read(uint64 size)",
+                    "group": "",
+                    "desc": "Reads the given number of bytes into a `MemoryBuffer`.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39499,7 +40269,10 @@
                             "name": "buffer"
                         }
                     ],
-                    "decl": "void Write(const MemoryBuffer&in buffer)"
+                    "decl": "void Write(const MemoryBuffer&in buffer)",
+                    "group": "",
+                    "desc": "Writes the entirety of the given `MemoryBuffer` to the file.",
+                    "flags": []
                 },
                 {
                     "name": "ReadLine",
@@ -39508,7 +40281,10 @@
                     "returntypedecl": "string",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "string ReadLine()"
+                    "decl": "string ReadLine()",
+                    "group": "",
+                    "desc": "Reads characters from the file until a linebreak is encountered. The line break may either be LF or CRLF. In either case, the whole linebreak is consumed. The linebreak itself is not returned in the string.",
+                    "flags": []
                 },
                 {
                     "name": "ReadToEnd",
@@ -39517,7 +40293,10 @@
                     "returntypedecl": "string",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "string ReadToEnd()"
+                    "decl": "string ReadToEnd()",
+                    "group": "",
+                    "desc": "Reads the entire rest of the file and returns it as a string.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39530,7 +40309,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const uint8&in i)"
+                    "decl": "void Write(const uint8&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian uint8 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39543,7 +40325,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const uint16&in i)"
+                    "decl": "void Write(const uint16&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian uint16 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39556,7 +40341,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const uint&in i)"
+                    "decl": "void Write(const uint&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian uint32 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39569,7 +40357,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const uint64&in i)"
+                    "decl": "void Write(const uint64&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian uint64 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39582,7 +40373,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const int8&in i)"
+                    "decl": "void Write(const int8&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian int8 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39595,7 +40389,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const int16&in i)"
+                    "decl": "void Write(const int16&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian int16 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39608,7 +40405,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const int&in i)"
+                    "decl": "void Write(const int&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian int32 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39621,7 +40421,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const int64&in i)"
+                    "decl": "void Write(const int64&in i)",
+                    "group": "",
+                    "desc": "Writes a little-endian int64 to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39634,7 +40437,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const float&in i)"
+                    "decl": "void Write(const float&in i)",
+                    "group": "",
+                    "desc": "Writes an IEEE 754 float to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39647,7 +40453,10 @@
                             "name": "i"
                         }
                     ],
-                    "decl": "void Write(const double&in i)"
+                    "decl": "void Write(const double&in i)",
+                    "group": "",
+                    "desc": "Writes an IEEE 754 double to the file.",
+                    "flags": []
                 },
                 {
                     "name": "Write",
@@ -39662,7 +40471,28 @@
                             "name": "str"
                         }
                     ],
-                    "decl": "void Write(const string&in str)"
+                    "decl": "void Write(const string&in str)",
+                    "group": "",
+                    "desc": "Writes a string as-is to the file.",
+                    "flags": []
+                },
+                {
+                    "name": "SetNewLineMode",
+                    "returntypedecl": "void",
+                    "returntypeflags": 0,
+                    "args": [
+                        {
+                            "typeid": 93,
+                            "typename": "NewLineMode",
+                            "typedecl": "IO::NewLineMode",
+                            "typeflags": 0,
+                            "name": "mode"
+                        }
+                    ],
+                    "decl": "void SetNewLineMode(IO::NewLineMode mode)",
+                    "group": "",
+                    "desc": "Sets the type of newlines that are written when calling `WriteLine`. Defaults to LF.",
+                    "flags": []
                 },
                 {
                     "name": "WriteLine",
@@ -39678,14 +40508,17 @@
                             "default": "\"\""
                         }
                     ],
-                    "decl": "void WriteLine(const string&in str = \"\")"
+                    "decl": "void WriteLine(const string&in str = \"\")",
+                    "group": "",
+                    "desc": "Writes a string to the file followed by a linebreak, controlled by `SetNewLineMode` (defaulting to LF).",
+                    "flags": []
                 }
             ],
             "props": []
         },
         {
             "ns": "IO",
-            "id": 67108960,
+            "id": 67108961,
             "name": "FileSource",
             "group": "IO",
             "desc": "Manages a file reading stream from a file source, such as a plugin's zip or folder contents.",
@@ -39727,7 +40560,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67108960,
+                                "typeid": 67108961,
                                 "typename": "FileSource",
                                 "typedecl": "IO::FileSource",
                                 "typeflags": 5,
@@ -39811,7 +40644,7 @@
         },
         {
             "ns": "Settings",
-            "id": 67108961,
+            "id": 67108962,
             "name": "Section",
             "group": "Settings",
             "desc": "Represents a section in the settings file.",
@@ -40001,7 +40834,7 @@
                 },
                 {
                     "name": "GetKeys",
-                    "returntypeid": 1342180718,
+                    "returntypeid": 1342180727,
                     "returntypename": "array",
                     "returntypedecl": "string[]@",
                     "returntypeflags": 0,
@@ -40013,7 +40846,7 @@
         },
         {
             "ns": "SQLite",
-            "id": 67108962,
+            "id": 67108963,
             "name": "Statement",
             "group": "SQLite",
             "desc": "A prepared SQLite statement and result set. Note that SQLite statements can be relatively IO-heavy depending on its use. Refer to the SQLite documentation for more information.",
@@ -40046,21 +40879,30 @@
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "void Reset()"
+                    "decl": "void Reset()",
+                    "group": "SQLite",
+                    "desc": "Resets the prepared statement while retaining the values of any bound parameters.",
+                    "flags": []
                 },
                 {
                     "name": "Execute",
                     "returntypedecl": "void",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "void Execute()"
+                    "decl": "void Execute()",
+                    "group": "SQLite",
+                    "desc": "Executes the prepared statement without returning any rows. If you need to read rows from the result, use `NextRow()` instead.",
+                    "flags": []
                 },
                 {
                     "name": "NextRow",
                     "returntypedecl": "bool",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "bool NextRow()"
+                    "decl": "bool NextRow()",
+                    "group": "SQLite",
+                    "desc": "Steps through the prepared statement to the next available row, if available. Only if this returns true is a row available for reading. If you don't need to return rows, use `Execute()` instead.",
+                    "flags": []
                 },
                 {
                     "name": "GetQuery",
@@ -40069,7 +40911,10 @@
                     "returntypedecl": "string",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "string GetQuery()"
+                    "decl": "string GetQuery()",
+                    "group": "SQLite",
+                    "desc": "Returns a copy of the SQL string that created the statement. Note that this is mostly only meant for debugging purposes.",
+                    "flags": []
                 },
                 {
                     "name": "GetQueryExpanded",
@@ -40078,14 +40923,20 @@
                     "returntypedecl": "string",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "string GetQueryExpanded()"
+                    "decl": "string GetQueryExpanded()",
+                    "group": "SQLite",
+                    "desc": "Returns a copy of the SQL string that created the statement with any bound parameters expanded. Note that this is mostly only meant for debugging purposes.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnCount",
                     "returntypedecl": "int",
                     "returntypeflags": 0,
                     "args": [],
-                    "decl": "int GetColumnCount()"
+                    "decl": "int GetColumnCount()",
+                    "group": "SQLite",
+                    "desc": "Returns the number of columns in the result set returned by the prepared statement, even if no actual rows are returned.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnName",
@@ -40100,7 +40951,10 @@
                             "name": "index"
                         }
                     ],
-                    "decl": "string GetColumnName(int index)"
+                    "decl": "string GetColumnName(int index)",
+                    "group": "SQLite",
+                    "desc": "Returns the name of the given indexed column returned by the prepared statement, even if no actual rows are returned.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnFloat",
@@ -40115,7 +40969,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "float GetColumnFloat(const string&in name)"
+                    "decl": "float GetColumnFloat(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns a float value representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnDouble",
@@ -40130,7 +40987,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "double GetColumnDouble(const string&in name)"
+                    "decl": "double GetColumnDouble(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns a double value representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnInt",
@@ -40145,7 +41005,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "int GetColumnInt(const string&in name)"
+                    "decl": "int GetColumnInt(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns an integer value representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnInt64",
@@ -40160,7 +41023,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "int64 GetColumnInt64(const string&in name)"
+                    "decl": "int64 GetColumnInt64(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns a 64 bit integer value representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnString",
@@ -40177,7 +41043,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "string GetColumnString(const string&in name)"
+                    "decl": "string GetColumnString(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns a string value representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "GetColumnBuffer",
@@ -40194,7 +41063,10 @@
                             "name": "name"
                         }
                     ],
-                    "decl": "MemoryBuffer@ GetColumnBuffer(const string&in name)"
+                    "decl": "MemoryBuffer@ GetColumnBuffer(const string&in name)",
+                    "group": "SQLite",
+                    "desc": "Returns a binary blob representation of the named column in the current row.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40204,7 +41076,8 @@
                         {
                             "typedecl": "int",
                             "typeflags": 0,
-                            "name": "index"
+                            "name": "index",
+                            "desc": "The left-most SQL parameter has an index of 1."
                         },
                         {
                             "typedecl": "float",
@@ -40212,7 +41085,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(int index, float)"
+                    "decl": "void Bind(int index, float)",
+                    "group": "SQLite",
+                    "desc": "Bind a float value to a parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40222,7 +41098,8 @@
                         {
                             "typedecl": "int",
                             "typeflags": 0,
-                            "name": "index"
+                            "name": "index",
+                            "desc": "The left-most SQL parameter has an index of 1."
                         },
                         {
                             "typedecl": "double",
@@ -40230,7 +41107,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(int index, double)"
+                    "decl": "void Bind(int index, double)",
+                    "group": "SQLite",
+                    "desc": "Bind a double value to a parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40240,7 +41120,8 @@
                         {
                             "typedecl": "int",
                             "typeflags": 0,
-                            "name": "index"
+                            "name": "index",
+                            "desc": "The left-most SQL parameter has an index of 1."
                         },
                         {
                             "typedecl": "int64",
@@ -40248,7 +41129,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(int index, int64)"
+                    "decl": "void Bind(int index, int64)",
+                    "group": "SQLite",
+                    "desc": "Bind an integer value to a parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40258,7 +41142,8 @@
                         {
                             "typedecl": "int",
                             "typeflags": 0,
-                            "name": "index"
+                            "name": "index",
+                            "desc": "The left-most SQL parameter has an index of 1."
                         },
                         {
                             "typeid": 67108890,
@@ -40268,7 +41153,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(int index, const string&in)"
+                    "decl": "void Bind(int index, const string&in)",
+                    "group": "SQLite",
+                    "desc": "Bind a string value to a parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40278,7 +41166,8 @@
                         {
                             "typedecl": "int",
                             "typeflags": 0,
-                            "name": "index"
+                            "name": "index",
+                            "desc": "The left-most SQL parameter has an index of 1."
                         },
                         {
                             "typeid": 67108919,
@@ -40288,7 +41177,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(int index, const MemoryBuffer&in)"
+                    "decl": "void Bind(int index, const MemoryBuffer&in)",
+                    "group": "SQLite",
+                    "desc": "Bind a binary blob to a parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40300,7 +41192,8 @@
                             "typename": "string",
                             "typedecl": "string",
                             "typeflags": 5,
-                            "name": "name"
+                            "name": "name",
+                            "desc": "The name of the parameter to bind to. Must be the full templated name, for example `:foo`."
                         },
                         {
                             "typedecl": "float",
@@ -40308,7 +41201,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(const string&in name, float)"
+                    "decl": "void Bind(const string&in name, float)",
+                    "group": "SQLite",
+                    "desc": "Bind a float to a named parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40320,7 +41216,8 @@
                             "typename": "string",
                             "typedecl": "string",
                             "typeflags": 5,
-                            "name": "name"
+                            "name": "name",
+                            "desc": "The name of the parameter to bind to. Must be the full templated name, for example `:foo`."
                         },
                         {
                             "typedecl": "double",
@@ -40328,7 +41225,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(const string&in name, double)"
+                    "decl": "void Bind(const string&in name, double)",
+                    "group": "SQLite",
+                    "desc": "Bind a double to a named parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40340,7 +41240,8 @@
                             "typename": "string",
                             "typedecl": "string",
                             "typeflags": 5,
-                            "name": "name"
+                            "name": "name",
+                            "desc": "The name of the parameter to bind to. Must be the full templated name, for example `:foo`."
                         },
                         {
                             "typedecl": "int64",
@@ -40348,7 +41249,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(const string&in name, int64)"
+                    "decl": "void Bind(const string&in name, int64)",
+                    "group": "SQLite",
+                    "desc": "Bind an integer to a named parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40360,7 +41264,8 @@
                             "typename": "string",
                             "typedecl": "string",
                             "typeflags": 5,
-                            "name": "name"
+                            "name": "name",
+                            "desc": "The name of the parameter to bind to. Must be the full templated name, for example `:foo`."
                         },
                         {
                             "typeid": 67108890,
@@ -40370,7 +41275,10 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(const string&in name, const string&in)"
+                    "decl": "void Bind(const string&in name, const string&in)",
+                    "group": "SQLite",
+                    "desc": "Bind a string to a named parameter.",
+                    "flags": []
                 },
                 {
                     "name": "Bind",
@@ -40382,7 +41290,8 @@
                             "typename": "string",
                             "typedecl": "string",
                             "typeflags": 5,
-                            "name": "name"
+                            "name": "name",
+                            "desc": "The name of the parameter to bind to. Must be the full templated name, for example `:foo`."
                         },
                         {
                             "typeid": 67108919,
@@ -40392,14 +41301,17 @@
                             "name": ""
                         }
                     ],
-                    "decl": "void Bind(const string&in name, const MemoryBuffer&in)"
+                    "decl": "void Bind(const string&in name, const MemoryBuffer&in)",
+                    "group": "SQLite",
+                    "desc": "Bind a binary blob to a named parameter.",
+                    "flags": []
                 }
             ],
             "props": []
         },
         {
             "ns": "SQLite",
-            "id": 67108963,
+            "id": 67108964,
             "name": "Database",
             "group": "SQLite",
             "desc": "An SQLite database.",
@@ -40409,7 +41321,7 @@
                     "type": 3,
                     "func": {
                         "name": "$beh3",
-                        "returntypeid": 1140850787,
+                        "returntypeid": 1140850788,
                         "returntypename": "Database",
                         "returntypedecl": "SQLite::Database@",
                         "returntypeflags": 0,
@@ -40421,7 +41333,7 @@
                     "type": 3,
                     "func": {
                         "name": "$beh3",
-                        "returntypeid": 1140850787,
+                        "returntypeid": 1140850788,
                         "returntypename": "Database",
                         "returntypedecl": "SQLite::Database@",
                         "returntypeflags": 0,
@@ -40479,7 +41391,7 @@
                 },
                 {
                     "name": "Prepare",
-                    "returntypeid": 1140850786,
+                    "returntypeid": 1140850787,
                     "returntypename": "Statement",
                     "returntypedecl": "SQLite::Statement@",
                     "returntypeflags": 0,
@@ -40502,7 +41414,7 @@
         },
         {
             "ns": "Discord",
-            "id": 67108965,
+            "id": 67108966,
             "name": "Status",
             "group": "Discord",
             "desc": "A Discord status update.",
@@ -40536,7 +41448,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67108965,
+                                "typeid": 67108966,
                                 "typename": "Status",
                                 "typedecl": "Discord::Status",
                                 "typeflags": 5,
@@ -40643,7 +41555,7 @@
         },
         {
             "ns": "Discord",
-            "id": 67108966,
+            "id": 67108967,
             "name": "User",
             "group": "Discord",
             "desc": "Information about a user.",
@@ -40704,7 +41616,7 @@
         },
         {
             "ns": "nvg",
-            "id": 67108967,
+            "id": 67108968,
             "name": "Texture",
             "group": "NanoVG",
             "desc": "Represents a texture for the NanoVG API.",
@@ -40749,7 +41661,7 @@
         },
         {
             "ns": "nvg",
-            "id": 67108969,
+            "id": 67108970,
             "name": "Paint",
             "group": "NanoVG",
             "desc": "A paint style that can be used as a fill or a stroke.",
@@ -40783,7 +41695,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67108969,
+                                "typeid": 67108970,
                                 "typename": "Paint",
                                 "typedecl": "nvg::Paint",
                                 "typeflags": 5,
@@ -40797,13 +41709,13 @@
             "methods": [
                 {
                     "name": "opAssign",
-                    "returntypeid": 67108969,
+                    "returntypeid": 67108970,
                     "returntypename": "Paint",
                     "returntypedecl": "nvg::Paint",
                     "returntypeflags": 3,
                     "args": [
                         {
-                            "typeid": 67108969,
+                            "typeid": 67108970,
                             "typename": "Paint",
                             "typedecl": "nvg::Paint",
                             "typeflags": 5,
@@ -40817,7 +41729,7 @@
         },
         {
             "ns": "UI",
-            "id": 67108973,
+            "id": 67108974,
             "name": "Texture",
             "group": "UI",
             "desc": "Represents a texture for the UI API.",
@@ -40862,7 +41774,7 @@
         },
         {
             "ns": "UI",
-            "id": 67108974,
+            "id": 67108975,
             "name": "Font",
             "group": "UI",
             "desc": "Represents a font for the UI API.",
@@ -40886,7 +41798,7 @@
         },
         {
             "ns": "UI",
-            "id": 67108977,
+            "id": 67108978,
             "name": "ListClipper",
             "group": "UI",
             "desc": "Helper class to manually clip large lists of items. To use this, create an instance on the stack. Call Begin, or pass the the total item count the constructor which will call Begin for you. Make a while loop with the condition `clipper.Step()`. Inside of the loop, make a for loop with `int i = clipper.DisplayStart; i < clipper.DisplayEnd; i++`. Inside of the for loop, put whatever UI elements you need for the item at index i. Remember that all UI items in the list must be the same height for ListClipper to work.",
@@ -40995,7 +41907,7 @@
         },
         {
             "ns": "UI",
-            "id": 67109005,
+            "id": 67109006,
             "name": "InputTextCallbackData",
             "group": "UI",
             "desc": "Callback data for text input widgets. Do not keep handles of this around!",
@@ -41088,14 +42000,14 @@
             ],
             "props": [
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
                     "name": "EventFlag"
                 },
                 {
-                    "typeid": 124,
+                    "typeid": 125,
                     "typename": "InputTextFlags",
                     "typedecl": "UI::InputTextFlags",
                     "typeflags": 0,
@@ -41107,7 +42019,7 @@
                     "name": "EventChar"
                 },
                 {
-                    "typeid": 136,
+                    "typeid": 137,
                     "typename": "Key",
                     "typedecl": "UI::Key",
                     "typeflags": 0,
@@ -41137,7 +42049,7 @@
         },
         {
             "ns": "UI",
-            "id": 67109007,
+            "id": 67109008,
             "name": "TableColumnSortSpecs",
             "group": "UI",
             "desc": "Sorting specification for a single column of a table.",
@@ -41171,7 +42083,7 @@
                         "returntypeflags": 0,
                         "args": [
                             {
-                                "typeid": 67109007,
+                                "typeid": 67109008,
                                 "typename": "TableColumnSortSpecs",
                                 "typedecl": "UI::TableColumnSortSpecs",
                                 "typeflags": 5,
@@ -41185,7 +42097,7 @@
             "methods": [
                 {
                     "name": "get_SortDirection",
-                    "returntypeid": 134,
+                    "returntypeid": 135,
                     "returntypename": "SortDirection",
                     "returntypedecl": "UI::SortDirection",
                     "returntypeflags": 0,
@@ -41213,7 +42125,7 @@
         },
         {
             "ns": "UI",
-            "id": 67109008,
+            "id": 67109009,
             "name": "TableSortSpecs",
             "group": "UI",
             "desc": "Sorting information for tables. Do not keep this object around! Use the Dirty property to see if the sorting changed, then set it to false when you've sorted your list.",
@@ -41222,7 +42134,7 @@
             "methods": [
                 {
                     "name": "get_Specs",
-                    "returntypeid": 1342180735,
+                    "returntypeid": 1342180744,
                     "returntypename": "array",
                     "returntypedecl": "UI::TableColumnSortSpecs[]@",
                     "returntypeflags": 0,
@@ -41240,7 +42152,7 @@
         },
         {
             "ns": "UI",
-            "id": 67109033,
+            "id": 67109034,
             "name": "DrawList",
             "group": "UI",
             "desc": "A drawing list for a layer on the UI.",
@@ -41915,7 +42827,7 @@
                             "name": "str"
                         },
                         {
-                            "typeid": 1140850798,
+                            "typeid": 1140850799,
                             "typename": "Font",
                             "typedecl": "UI::Font@",
                             "typeflags": 0,
@@ -41948,7 +42860,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 1140850797,
+                            "typeid": 1140850798,
                             "typename": "Texture",
                             "typedecl": "UI::Texture@",
                             "typeflags": 0,
@@ -41973,7 +42885,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 1140850797,
+                            "typeid": 1140850798,
                             "typename": "Texture",
                             "typedecl": "UI::Texture@",
                             "typeflags": 0,
@@ -42005,7 +42917,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 1140850797,
+                            "typeid": 1140850798,
                             "typename": "Texture",
                             "typedecl": "UI::Texture@",
                             "typeflags": 0,
@@ -42042,7 +42954,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 1140850797,
+                            "typeid": 1140850798,
                             "typename": "Texture",
                             "typedecl": "UI::Texture@",
                             "typeflags": 0,
@@ -42092,7 +43004,7 @@
                     "returntypeflags": 0,
                     "args": [
                         {
-                            "typeid": 1140850797,
+                            "typeid": 1140850798,
                             "typename": "Texture",
                             "typedecl": "UI::Texture@",
                             "typeflags": 0,
@@ -42462,6 +43374,25 @@
         {
             "ns": "IO",
             "id": 93,
+            "name": "NewLineMode",
+            "group": "IO",
+            "desc": "The type of linebreak to write lines with.",
+            "flags": [],
+            "values": {
+                "CR": {
+                    "v": 0
+                },
+                "LF": {
+                    "v": 1
+                },
+                "CRLF": {
+                    "v": 2
+                }
+            }
+        },
+        {
+            "ns": "IO",
+            "id": 94,
             "name": "FileMode",
             "group": "IO",
             "desc": "The file mode to put the file stream in.",
@@ -42483,7 +43414,7 @@
         },
         {
             "ns": "IO",
-            "id": 94,
+            "id": 95,
             "name": "ShareMode",
             "group": "IO",
             "desc": "The file share mode to use for the file stream.",
@@ -42513,7 +43444,7 @@
         },
         {
             "ns": "Discord",
-            "id": 100,
+            "id": 101,
             "name": "Response",
             "group": "Discord",
             "desc": "The response code for Discord::Respond().",
@@ -42532,7 +43463,7 @@
         },
         {
             "ns": "nvg",
-            "id": 104,
+            "id": 105,
             "name": "TextureFlags",
             "group": "NanoVG",
             "desc": "Flags to use when loading NanoVG textures.",
@@ -42563,7 +43494,7 @@
         },
         {
             "ns": "nvg",
-            "id": 106,
+            "id": 107,
             "name": "LineCapType",
             "group": "NanoVG",
             "desc": "",
@@ -42588,7 +43519,7 @@
         },
         {
             "ns": "nvg",
-            "id": 107,
+            "id": 108,
             "name": "Winding",
             "group": "NanoVG",
             "desc": "",
@@ -42604,7 +43535,7 @@
         },
         {
             "ns": "nvg",
-            "id": 108,
+            "id": 109,
             "name": "Align",
             "group": "NanoVG",
             "desc": "",
@@ -42635,7 +43566,7 @@
         },
         {
             "ns": "UI",
-            "id": 111,
+            "id": 112,
             "name": "InputBlocking",
             "group": "UI",
             "desc": "How to handle inputs going forward.",
@@ -42651,7 +43582,7 @@
         },
         {
             "ns": "UI",
-            "id": 114,
+            "id": 115,
             "name": "WindowFlags",
             "group": "UI",
             "desc": "Window flags that can be passed to UI::Begin().",
@@ -42733,7 +43664,7 @@
         },
         {
             "ns": "UI",
-            "id": 115,
+            "id": 116,
             "name": "ChildFlags",
             "group": "UI",
             "desc": "Child flags that can be passed to UI::BeginChild().",
@@ -42778,7 +43709,7 @@
         },
         {
             "ns": "UI",
-            "id": 116,
+            "id": 117,
             "name": "ButtonFlags",
             "group": "UI",
             "desc": "Button flags that can be passed to UI::InvisibleButton().",
@@ -42800,7 +43731,7 @@
         },
         {
             "ns": "UI",
-            "id": 117,
+            "id": 118,
             "name": "Col",
             "group": "UI",
             "desc": "Color variables that can be passed to UI::PushStyleColor().",
@@ -43004,7 +43935,7 @@
         },
         {
             "ns": "UI",
-            "id": 118,
+            "id": 119,
             "name": "StyleVar",
             "group": "UI",
             "desc": "Style variables that can be passed to UI::PushStyleVar().",
@@ -43116,7 +44047,7 @@
         },
         {
             "ns": "UI",
-            "id": 119,
+            "id": 120,
             "name": "FocusedFlags",
             "group": "UI",
             "desc": "Flags for UI::IsWindowFocused().",
@@ -43141,7 +44072,7 @@
         },
         {
             "ns": "UI",
-            "id": 120,
+            "id": 121,
             "name": "ComboFlags",
             "group": "UI",
             "desc": "Combo flags that can be passed to UI::BeginCombo().",
@@ -43175,7 +44106,7 @@
         },
         {
             "ns": "UI",
-            "id": 121,
+            "id": 122,
             "name": "SelectableFlags",
             "group": "UI",
             "desc": "Selectable flags that can be passed to UI::Selectable().",
@@ -43203,7 +44134,7 @@
         },
         {
             "ns": "UI",
-            "id": 122,
+            "id": 123,
             "name": "TreeNodeFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::TreeNode().",
@@ -43272,7 +44203,7 @@
         },
         {
             "ns": "UI",
-            "id": 123,
+            "id": 124,
             "name": "ItemFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::PushItemFlag().",
@@ -43305,7 +44236,7 @@
         },
         {
             "ns": "UI",
-            "id": 124,
+            "id": 125,
             "name": "InputTextFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::InputText().",
@@ -43335,7 +44266,7 @@
                     "v": 16
                 },
                 "AllowTabInput": {
-                    "d": "Pressing TAB input a ' ' character into the text field",
+                    "d": "Pressing TAB input a '\t' character into the text field",
                     "v": 32
                 },
                 "EnterReturnsTrue": {
@@ -43410,7 +44341,7 @@
         },
         {
             "ns": "UI",
-            "id": 125,
+            "id": 126,
             "name": "SliderFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::Slider*().",
@@ -43443,7 +44374,7 @@
         },
         {
             "ns": "UI",
-            "id": 126,
+            "id": 127,
             "name": "ColorEditFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::InputColor*().",
@@ -43550,7 +44481,7 @@
         },
         {
             "ns": "UI",
-            "id": 127,
+            "id": 128,
             "name": "SeparatorFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::Separator().",
@@ -43573,7 +44504,7 @@
         },
         {
             "ns": "UI",
-            "id": 128,
+            "id": 129,
             "name": "TableFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::BeginTable().",
@@ -43688,7 +44619,7 @@
         },
         {
             "ns": "UI",
-            "id": 129,
+            "id": 130,
             "name": "TableRowFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::TableNextRow().",
@@ -43704,7 +44635,7 @@
         },
         {
             "ns": "UI",
-            "id": 130,
+            "id": 131,
             "name": "TableColumnFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::TableSetupColumn().",
@@ -43777,7 +44708,7 @@
         },
         {
             "ns": "UI",
-            "id": 131,
+            "id": 132,
             "name": "TableBgTarget",
             "group": "UI",
             "desc": "Background colors are rendering in 3 layers: Layer 0: draw with RowBg0 color if set, otherwise draw with ColumnBg0 if set. Layer 1: draw with RowBg1 color if set, otherwise draw with ColumnBg1 if set. Layer 2: draw with CellBg color if set. The purpose of the two row/columns layers is to let you decide if a background color changes should override or blend with the existing color. When using UI::TableFlags::RowBg on the table, each row has the RowBg0 color automatically set for odd/even rows. If you set the color of RowBg0 target, your color will override the existing RowBg0 color. If you set the color of RowBg1 or ColumnBg1 target, your color will blend over the RowBg0 color.",
@@ -43799,7 +44730,7 @@
         },
         {
             "ns": "UI",
-            "id": 132,
+            "id": 133,
             "name": "TabBarFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::BeginTabBar().",
@@ -43844,7 +44775,7 @@
         },
         {
             "ns": "UI",
-            "id": 133,
+            "id": 134,
             "name": "TabItemFlags",
             "group": "UI",
             "desc": "Flags that can be passed to UI::BeginTabItem().",
@@ -43881,7 +44812,7 @@
         },
         {
             "ns": "UI",
-            "id": 134,
+            "id": 135,
             "name": "SortDirection",
             "group": "UI",
             "desc": "",
@@ -43900,7 +44831,7 @@
         },
         {
             "ns": "UI",
-            "id": 135,
+            "id": 136,
             "name": "Cond",
             "group": "UI",
             "desc": "Conditions for certain UI set operations.",
@@ -43925,7 +44856,7 @@
         },
         {
             "ns": "UI",
-            "id": 136,
+            "id": 137,
             "name": "Key",
             "group": "UI",
             "desc": "UI-specific keys.",
@@ -44331,7 +45262,7 @@
         },
         {
             "ns": "UI",
-            "id": 137,
+            "id": 138,
             "name": "MouseButton",
             "group": "UI",
             "desc": "UI-specific mouse buttons.",
@@ -44350,7 +45281,7 @@
         },
         {
             "ns": "UI",
-            "id": 138,
+            "id": 139,
             "name": "HoveredFlags",
             "group": "UI",
             "desc": "Flags that can be passed to IsItemHovered.",
@@ -44423,7 +45354,7 @@
         },
         {
             "ns": "UI",
-            "id": 139,
+            "id": 140,
             "name": "InputFlags",
             "group": "UI",
             "desc": "Flags that can be passed to Shortcut and SetNextItemShortcut.",
@@ -44476,7 +45407,7 @@
         },
         {
             "ns": "UI",
-            "id": 140,
+            "id": 141,
             "name": "MouseCursor",
             "group": "UI",
             "desc": "Cursors that can be passed to SetMouseCursor.",
@@ -44516,7 +45447,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 145,
+            "id": 146,
             "name": "PlotFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::BeginPlot`.",
@@ -44568,7 +45499,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 146,
+            "id": 147,
             "name": "SubplotFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::BeginSubplots`.",
@@ -44625,7 +45556,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 147,
+            "id": 148,
             "name": "Axis",
             "group": "UI::Plot",
             "desc": "Plot axes.",
@@ -44656,7 +45587,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 148,
+            "id": 149,
             "name": "AxisFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::SetupAxis`.",
@@ -44742,7 +45673,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 149,
+            "id": 150,
             "name": "Location",
             "group": "UI::Plot",
             "desc": "Used to position items on a plot (e.g. legends, labels, etc.)",
@@ -44788,7 +45719,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 150,
+            "id": 151,
             "name": "LegendFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::SetupLegend`.",
@@ -44829,7 +45760,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 151,
+            "id": 152,
             "name": "MouseTextFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::SetupMouseText`.",
@@ -44854,7 +45785,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 152,
+            "id": 153,
             "name": "Scale",
             "group": "UI::Plot",
             "desc": "Axis scale.",
@@ -44880,7 +45811,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 153,
+            "id": 154,
             "name": "Marker",
             "group": "UI::Plot",
             "desc": "Marker specifications.",
@@ -44938,7 +45869,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 154,
+            "id": 155,
             "name": "Bin",
             "group": "UI::Plot",
             "desc": "Different automatic histogram binning methods (k = bin count or w = bin width).",
@@ -44964,7 +45895,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 155,
+            "id": 156,
             "name": "Cond",
             "group": "UI::Plot",
             "desc": "Represents a condition for `SetupAxisLimits` etc.",
@@ -44986,7 +45917,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 156,
+            "id": 157,
             "name": "Colormap",
             "group": "UI::Plot",
             "desc": "Built-in colormaps",
@@ -45064,7 +45995,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 157,
+            "id": 158,
             "name": "ColormapScaleFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::ColormapScale`.",
@@ -45089,7 +46020,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 158,
+            "id": 159,
             "name": "LineFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotLine`.",
@@ -45122,7 +46053,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 159,
+            "id": 160,
             "name": "BarsFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotBars`.",
@@ -45139,7 +46070,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 160,
+            "id": 161,
             "name": "ErrorBarsFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotErrorBars`.",
@@ -45156,7 +46087,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 161,
+            "id": 162,
             "name": "ShadedFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotShaded`.",
@@ -45169,7 +46100,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 162,
+            "id": 163,
             "name": "ScatterFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotScatter`.",
@@ -45186,7 +46117,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 163,
+            "id": 164,
             "name": "BarGroupsFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotBarGroups`.",
@@ -45207,7 +46138,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 164,
+            "id": 165,
             "name": "StemsFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotStems`.",
@@ -45224,7 +46155,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 165,
+            "id": 166,
             "name": "StairsFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotStairs`.",
@@ -45245,7 +46176,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 166,
+            "id": 167,
             "name": "PieChartFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotPieChart`.",
@@ -45266,7 +46197,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 167,
+            "id": 168,
             "name": "HeatmapFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotHeatmap`.",
@@ -45283,7 +46214,7 @@
         },
         {
             "ns": "UI::Plot",
-            "id": 168,
+            "id": 169,
             "name": "HistogramFlags",
             "group": "UI::Plot",
             "desc": "Flags that can be passed to `UI::Plot::PlotHistogram`.",
@@ -45315,7 +46246,7 @@
             }
         },
         {
-            "id": 170,
+            "id": 171,
             "name": "VirtualKey",
             "group": "Input",
             "desc": "Virtual keys that can be pressed by the user and received in scripts.",
@@ -45857,14 +46788,14 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 67112306,
+                    "typeid": 67112315,
                     "typename": "T",
                     "typedecl": "T",
                     "typeflags": 1,
                     "name": "a"
                 },
                 {
-                    "typeid": 67112306,
+                    "typeid": 67112315,
                     "typename": "T",
                     "typedecl": "T",
                     "typeflags": 1,
@@ -46039,7 +46970,7 @@
         },
         {
             "ns": "UI",
-            "id": 67108976,
+            "id": 67108977,
             "name": "NodTreeMemberCallback",
             "group": "UI",
             "desc": "Callback function for UI::NodTree.",
@@ -46068,7 +46999,7 @@
         },
         {
             "ns": "UI",
-            "id": 67109006,
+            "id": 67109007,
             "name": "InputTextCallback",
             "group": "UI",
             "desc": "Callback function for UI::InputText.",
@@ -46077,7 +47008,7 @@
             "returntypeflags": 0,
             "args": [
                 {
-                    "typeid": 1140850829,
+                    "typeid": 1140850830,
                     "typename": "InputTextCallbackData",
                     "typedecl": "UI::InputTextCallbackData@",
                     "typeflags": 0,

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "ExportImgui.h"
 #include "Texture/Texture.h"
+#include "Font/Font.h"
 #include <Gecko/Exports/GeckoAutoExport.h>
 #include <Gecko/Exports/Math/Math.h>
 #include <Twinkie/TwinkUi/TwinkUi.h>
@@ -8,7 +9,9 @@
 #include <Twinkie/TwinkNotifications/TwinkNotifications.h>
 #include <Twinkie/Twinkie.h>
 #include <Gecko/Exports/Trackmania/Trackmania.h>
+#include <ModuleApi/UI.h>
 #include <limits>
+#include <cctype>
 
 namespace Gecko::Exports::ImGui
 {
@@ -75,7 +78,9 @@ namespace Gecko::Exports::ImGui
 	static bool BeginChildAs(const std::u8string& Id, const vec2& Size, int ChildFlags, int Flags)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::BeginChild(Str(Id), Im(Size), ChildFlags, Flags);
+		bool Shown = ::ImGui::BeginChild(Str(Id), Im(Size), ChildFlags, Flags);
+		PushItem(UiItem::Child, [] { ::ImGui::EndChild(); });
+		return Shown;
 	}
 	WIDGET_EXPORT("bool BeginChild(const string&in id, const vec2&in size = vec2(), int childFlags = UI::ChildFlags::None, int flags = UI::WindowFlags::None)", BeginChildAs);
 
@@ -85,43 +90,42 @@ namespace Gecko::Exports::ImGui
 	}
 	WIDGET_EXPORT("bool BeginChild(const string&in id, const vec2&in size, bool border, int flags = UI::WindowFlags::None)", BeginChildBorderAs);
 
-	static bool InChildWindow(const char* Message)
+	static bool PushIfOpen(bool Open, UiItem Type, UiEnd End)
 	{
-		ImGuiWindow* Window = CurrentWindow();
-		bool Child = Window and (Window->Flags & ImGuiWindowFlags_ChildWindow) and not (Window->Flags & ImGuiWindowFlags_Popup);
-		return (Child and GImGui->CurrentWindowStack.Size > StackBase().SizeOfWindowStack) or Fail(Message);
+		if (Open and Type != UiItem::None) PushItem(Type, End);
+		return Open;
 	}
 
 	static void EndChildAs()
 	{
-		if (CanRender() and InChildWindow("EndChild was called without a matching BeginChild")) ::ImGui::EndChild();
+		if (CanRender()) PopItem(UiItem::Child);
 	}
 	WIDGET_EXPORT("void EndChild()", EndChildAs);
 
 	static bool BeginListBoxAs(const std::u8string& Id, const vec2& Size)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::BeginListBox(Str(Id), Im(Size));
+		return PushIfOpen(::ImGui::BeginListBox(Str(Id), Im(Size)), UiItem::ListBox, [] { ::ImGui::EndListBox(); });
 	}
 	WIDGET_EXPORT("bool BeginListBox(const string&in id, const vec2&in size = vec2())", BeginListBoxAs);
 
 	static void EndListBoxAs()
 	{
-		if (CanRender() and InChildWindow("EndListBox was called without a matching BeginListBox")) ::ImGui::EndListBox();
+		if (CanRender()) PopItem(UiItem::ListBox);
 	}
 	WIDGET_EXPORT("void EndListBox()", EndListBoxAs);
 
 	static bool BeginPopupAs(const std::u8string& Id, int Flags)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::BeginPopup(Str(Id), Flags);
+		return PushIfOpen(::ImGui::BeginPopup(Str(Id), Flags), UiItem::Popup, [] { ::ImGui::EndPopup(); });
 	}
 	WIDGET_EXPORT("bool BeginPopup(const string&in id, int flags = UI::WindowFlags::None)", BeginPopupAs);
 
 	static bool BeginPopupContextItemAs(const std::u8string& Id)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::BeginPopupContextItem(Str(Id));
+		return PushIfOpen(::ImGui::BeginPopupContextItem(Str(Id)), UiItem::Popup, [] { ::ImGui::EndPopup(); });
 	}
 	WIDGET_EXPORT("bool BeginPopupContextItem(const string&in id)", BeginPopupContextItemAs);
 
@@ -129,23 +133,20 @@ namespace Gecko::Exports::ImGui
 	{
 		*Open = true;
 		if (not CanRender()) return false;
-		return ::ImGui::BeginPopupModal(Str(Id), Open, Flags);
+		return PushIfOpen(::ImGui::BeginPopupModal(Str(Id), Open, Flags), UiItem::Popup, [] { ::ImGui::EndPopup(); });
 	}
 	WIDGET_EXPORT("bool BeginPopupModal(const string&in id, bool&out open, int flags = UI::WindowFlags::None)", BeginPopupModalOpenAs);
 
 	static bool BeginPopupModalAs(const std::u8string& Id, int Flags)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::BeginPopupModal(Str(Id), nullptr, Flags);
+		return PushIfOpen(::ImGui::BeginPopupModal(Str(Id), nullptr, Flags), UiItem::Popup, [] { ::ImGui::EndPopup(); });
 	}
 	WIDGET_EXPORT("bool BeginPopupModal(const string&in id, int flags = UI::WindowFlags::None)", BeginPopupModalAs);
 
 	static void EndPopupAs()
 	{
-		if (not CanRender()) return;
-		ImGuiWindow* Window = CurrentWindow();
-		if (GImGui->BeginPopupStack.Size > StackBase().SizeOfBeginPopupStack and Window and (Window->Flags & ImGuiWindowFlags_Popup)) ::ImGui::EndPopup();
-		else Fail("EndPopup was called without a matching BeginPopup");
+		if (CanRender()) PopItem(UiItem::Popup);
 	}
 	WIDGET_EXPORT("void EndPopup()", EndPopupAs);
 
@@ -185,15 +186,20 @@ namespace Gecko::Exports::ImGui
 	since   v1.0.0
 	!CompatMeta
 	*/
-	static bool ButtonColoredAs(const std::u8string& Label, float H, float S, float V, const vec2& Size)
+	static bool ButtonColoredImpl(const char* Label, float H, float S, float V, const ImVec2& Size)
 	{
-		if (not CanRender()) return false;
 		::ImGui::PushStyleColor(ImGuiCol_Button, (ImVec4)ImColor::HSV(H, S, V));
 		::ImGui::PushStyleColor(ImGuiCol_ButtonHovered, (ImVec4)ImColor::HSV(H, ImMin(S + 0.1f, 1.0f), ImMin(V + 0.1f, 1.0f)));
 		::ImGui::PushStyleColor(ImGuiCol_ButtonActive, (ImVec4)ImColor::HSV(H, ImMin(S + 0.2f, 1.0f), ImMin(V + 0.2f, 1.0f)));
-		bool Pressed = ::ImGui::Button(Str(Label), Im(Size));
+		bool Pressed = ::ImGui::Button(Label, Size);
 		::ImGui::PopStyleColor(3);
 		return Pressed;
+	}
+
+	static bool ButtonColoredAs(const std::u8string& Label, float H, float S, float V, const vec2& Size)
+	{
+		if (not CanRender()) return false;
+		return ButtonColoredImpl(Str(Label), H, S, V, Im(Size));
 	}
 	WIDGET_EXPORT("bool ButtonColored(const string&in label, float h, float s = 0.6f, float v = 0.6f, const vec2&in size = vec2())", ButtonColoredAs);
 
@@ -229,19 +235,24 @@ namespace Gecko::Exports::ImGui
 	static bool TreeNodeAs(const std::u8string& Text, int Flags)
 	{
 		if (not CanRender()) return false;
-		return ::ImGui::TreeNodeEx(Str(Text), Flags);
+		return PushIfOpen(::ImGui::TreeNodeEx(Str(Text), Flags), (Flags & ImGuiTreeNodeFlags_NoTreePushOnOpen) ? UiItem::None : UiItem::Tree, [] { ::ImGui::TreePop(); });
 	}
 	WIDGET_EXPORT("bool TreeNode(const string&in text, int flags = UI::TreeNodeFlags::None)", TreeNodeAs);
 
 	static void TreePopAs()
 	{
-		if (CanRender() and CanPop(CurrentWindow()->DC.TreeDepth, InStackBaseWindow() ? StackBase().SizeOfTreeStack : 0, 1, "TreePop")) ::ImGui::TreePop();
+		if (CanRender()) PopItem(UiItem::Tree);
 	}
 	WIDGET_EXPORT("void TreePop()", TreePopAs);
 
+	static void AdvanceToLabelPos()
+	{
+		::ImGui::SetCursorPosX(::ImGui::GetCursorPosX() + ::ImGui::GetTreeNodeToLabelSpacing());
+	}
+
 	static void TreeAdvanceToLabelPosAs()
 	{
-		if (CanRender()) ::ImGui::SetCursorPosX(::ImGui::GetCursorPosX() + ::ImGui::GetTreeNodeToLabelSpacing());
+		if (CanRender()) AdvanceToLabelPos();
 	}
 	WIDGET_EXPORT("void TreeAdvanceToLabelPos()", TreeAdvanceToLabelPosAs);
 
@@ -491,10 +502,15 @@ namespace Gecko::Exports::ImGui
 	static void AlignTextToFramePaddingAs() { if (CanRender()) ::ImGui::AlignTextToFramePadding(); }
 	WIDGET_EXPORT("void AlignTextToFramePadding()", AlignTextToFramePaddingAs);
 
-	static void BeginGroupAs() { if (CanRender()) ::ImGui::BeginGroup(); }
+	static void BeginGroupAs()
+	{
+		if (not CanRender()) return;
+		::ImGui::BeginGroup();
+		PushItem(UiItem::Group, [] { ::ImGui::EndGroup(); });
+	}
 	WIDGET_EXPORT("void BeginGroup()", BeginGroupAs);
 
-	static void EndGroupAs() { if (CanRender() and CanPop(GImGui->GroupStack.Size, StackBase().SizeOfGroupStack, 1, "EndGroup")) ::ImGui::EndGroup(); }
+	static void EndGroupAs() { if (CanRender()) PopItem(UiItem::Group); }
 	WIDGET_EXPORT("void EndGroup()", EndGroupAs);
 
 	static void ColumnsAs(int Count, const std::u8string& Id, bool Border)
@@ -519,9 +535,8 @@ namespace Gecko::Exports::ImGui
 	static void SetNextItemWidthAs(float W) { if (CanRender()) ::ImGui::SetNextItemWidth(W); }
 	WIDGET_EXPORT("void SetNextItemWidth(float w)", SetNextItemWidthAs);
 
-	static void PushIDAnyAs(void* Ref, int TypeId)
+	static void PushAnyID(void* Ref, int TypeId)
 	{
-		if (not CanRender()) return;
 		asIScriptContext* Ctx = asGetActiveContext();
 		asIScriptEngine* Engine = Ctx ? Ctx->GetEngine() : nullptr;
 		if (not Engine or not Ref)
@@ -567,9 +582,21 @@ namespace Gecko::Exports::ImGui
 		if (Size > 0) ::ImGui::PushID((const char*)Ref, (const char*)Ref + Size);
 		else ::ImGui::PushID(0);
 	}
+
+	static void PushIDAnyAs(void* Ref, int TypeId)
+	{
+		if (not CanRender()) return;
+		PushAnyID(Ref, TypeId);
+		PushItem(UiItem::ID, [] { ::ImGui::PopID(); });
+	}
 	WIDGET_EXPORT("void PushID(const ?&in)", PushIDAnyAs);
 
-	static void PushIDIntAs(int Id) { if (CanRender()) ::ImGui::PushID(Id); }
+	static void PushIDIntAs(int Id)
+	{
+		if (not CanRender()) return;
+		::ImGui::PushID(Id);
+		PushItem(UiItem::ID, [] { ::ImGui::PopID(); });
+	}
 	WIDGET_EXPORT("void PushID(int id)", PushIDIntAs);
 
 	static float GetFrameHeightAs() { return HasContext() ? ::ImGui::GetFrameHeight() : 0.0f; }
@@ -614,35 +641,55 @@ namespace Gecko::Exports::ImGui
 	static void SetScrollFromPosYAs(float LocalY, float Ratio) { if (CanRender()) ::ImGui::SetScrollFromPosY(LocalY, Ratio); }
 	WIDGET_EXPORT("void SetScrollFromPosY(float local_y, float center_y_ratio = 0.5f)", SetScrollFromPosYAs);
 
+	static float WindowContentRegionWidth()
+	{
+		return CurrentWindow()->ContentRegionRect.GetWidth();
+	}
+
+	static ImVec2 WindowContentRegionMin()
+	{
+		ImGuiWindow* Window = CurrentWindow();
+		return Window->ContentRegionRect.Min - Window->Pos;
+	}
+
+	static ImVec2 WindowContentRegionMax()
+	{
+		ImGuiWindow* Window = CurrentWindow();
+		return Window->ContentRegionRect.Max - Window->Pos;
+	}
+
+	static ImVec2 ContentRegionMax()
+	{
+		ImGuiWindow* Window = CurrentWindow();
+		bool InLayout = Window->DC.CurrentColumns or ::ImGui::GetCurrentContext()->CurrentTable;
+		return (InLayout ? Window->WorkRect.Max : Window->ContentRegionRect.Max) - Window->Pos;
+	}
+
 	static float GetWindowContentRegionWidthAs()
 	{
 		if (not CanRender()) return 0.0f;
-		return CurrentWindow()->ContentRegionRect.GetWidth();
+		return WindowContentRegionWidth();
 	}
 	WIDGET_EXPORT("float GetWindowContentRegionWidth()", GetWindowContentRegionWidthAs);
 
 	static vec2 GetWindowContentRegionMinAs()
 	{
 		if (not CanRender()) return {};
-		ImGuiWindow* Window = CurrentWindow();
-		return Vec(Window->ContentRegionRect.Min - Window->Pos);
+		return Vec(WindowContentRegionMin());
 	}
 	WIDGET_EXPORT("vec2 GetWindowContentRegionMin()", GetWindowContentRegionMinAs);
 
 	static vec2 GetWindowContentRegionMaxAs()
 	{
 		if (not CanRender()) return {};
-		ImGuiWindow* Window = CurrentWindow();
-		return Vec(Window->ContentRegionRect.Max - Window->Pos);
+		return Vec(WindowContentRegionMax());
 	}
 	WIDGET_EXPORT("vec2 GetWindowContentRegionMax()", GetWindowContentRegionMaxAs);
 
 	static vec2 GetContentRegionMaxAs()
 	{
 		if (not CanRender()) return {};
-		ImGuiWindow* Window = CurrentWindow();
-		bool InLayout = Window->DC.CurrentColumns or ::ImGui::GetCurrentContext()->CurrentTable;
-		return Vec((InLayout ? Window->WorkRect.Max : Window->ContentRegionRect.Max) - Window->Pos);
+		return Vec(ContentRegionMax());
 	}
 	WIDGET_EXPORT("vec2 GetContentRegionMax()", GetContentRegionMaxAs);
 
@@ -680,12 +727,17 @@ namespace Gecko::Exports::ImGui
 	static void SeparatorTextAs(const std::u8string& Label) { if (CanRender()) ::ImGui::SeparatorText(Str(Label)); }
 	WIDGET_EXPORT("void SeparatorText(const string&in label)", SeparatorTextAs);
 
+	static void SeparatorTextOpenplanetImpl(const char* Label)
+	{
+		::ImGui::PushStyleColor(ImGuiCol_Text, ::ImGui::GetStyleColorVec4(ImGuiCol_Separator));
+		::ImGui::SeparatorText(Label);
+		::ImGui::PopStyleColor();
+	}
+
 	static void SeparatorTextOpenplanetAs(const std::u8string& Label)
 	{
 		if (not CanRender()) return;
-		::ImGui::PushStyleColor(ImGuiCol_Text, ::ImGui::GetStyleColorVec4(ImGuiCol_Separator));
-		::ImGui::SeparatorText(Str(Label));
-		::ImGui::PopStyleColor();
+		SeparatorTextOpenplanetImpl(Str(Label));
 	}
 	WIDGET_EXPORT("void SeparatorTextOpenplanet(const string&in label)", SeparatorTextOpenplanetAs);
 
@@ -695,26 +747,27 @@ namespace Gecko::Exports::ImGui
 	static void SetItemTooltipAs(const std::u8string& Text) { if (CanRender()) ::ImGui::SetItemTooltip("%s", Str(Text)); }
 	WIDGET_EXPORT("void SetItemTooltip(const string&in text)", SetItemTooltipAs);
 
-	static void TextAlignedAs(float AlignX, float SizeX, const std::u8string& Text)
+	static void TextAlignedImpl(float AlignX, float SizeX, const char* Begin, const char* End)
 	{
-		if (not CanRender()) return;
-		const char* Begin = Str(Text);
-		const char* End = Begin + Text.size();
 		if (SizeX <= 0.0f) SizeX = ::ImGui::GetContentRegionAvail().x;
 		float Offset = (SizeX - ::ImGui::CalcTextSize(Begin, End).x) * AlignX;
 		if (Offset > 0.0f) ::ImGui::SetCursorPosX(::ImGui::GetCursorPosX() + Offset);
 		::ImGui::TextUnformatted(Begin, End);
 	}
-	WIDGET_EXPORT("void TextAligned(float align_x, float size_x, const string&in text)", TextAlignedAs);
 
-	static void TextWrappedWindowAs(const std::u8string& Text, float NewLinePadding, float ExtraWrapSize)
+	static void TextAlignedAs(float AlignX, float SizeX, const std::u8string& Text)
 	{
 		if (not CanRender()) return;
+		const char* Begin = Str(Text);
+		TextAlignedImpl(AlignX, SizeX, Begin, Begin + Text.size());
+	}
+	WIDGET_EXPORT("void TextAligned(float align_x, float size_x, const string&in text)", TextAlignedAs);
+
+	static void TextWrappedWindowImpl(const char* Cursor, const char* End, float NewLinePadding, float ExtraWrapSize)
+	{
 		ImGuiWindow* Window = CurrentWindow();
 		if (Window->SkipItems) return;
 
-		const char* Cursor = Str(Text);
-		const char* End = Cursor + Text.size();
 		if (Cursor == End)
 		{
 			::ImGui::NewLine();
@@ -753,12 +806,24 @@ namespace Gecko::Exports::ImGui
 
 		if (OwnGroup) ::ImGui::EndFormattingGroup();
 	}
+
+	static void TextWrappedWindowAs(const std::u8string& Text, float NewLinePadding, float ExtraWrapSize)
+	{
+		if (not CanRender()) return;
+		const char* Begin = Str(Text);
+		TextWrappedWindowImpl(Begin, Begin + Text.size(), NewLinePadding, ExtraWrapSize);
+	}
 	WIDGET_EXPORT("void TextWrappedWindow(const string&in text, float new_line_padding = 0, float extra_wrap_size = 0)", TextWrappedWindowAs);
 
-	static void BeginFormattingGroupAs() { ::ImGui::BeginFormattingGroup(); }
+	static void BeginFormattingGroupAs()
+	{
+		if (not CanRender()) return;
+		::ImGui::BeginFormattingGroup();
+		PushItem(UiItem::FormattingGroup, [] { ::ImGui::EndFormattingGroup(); });
+	}
 	WIDGET_EXPORT("void BeginFormattingGroup()", BeginFormattingGroupAs);
 
-	static void EndFormattingGroupAs() { ::ImGui::EndFormattingGroup(); }
+	static void EndFormattingGroupAs() { if (CanRender()) PopItem(UiItem::FormattingGroup); }
 	WIDGET_EXPORT("void EndFormattingGroup()", EndFormattingGroupAs);
 
 	static std::string GetStyleColorNameAs(int Idx)
@@ -814,45 +879,235 @@ namespace Gecko::Exports::ImGui
 	for     UI
 	with    void Markdown(const string&in str)
 	being   function
-	declare partial
-	reason  Headings, lists, quotes, code blocks and rules are rendered, but inline formatting (bold, italics, code spans and links) is shown as plain text
+	declare full
 	since   v1.0.0
 	!CompatMeta
 	*/
-	static std::string StripInlineMarkdown(std::string_view Line)
+	struct MarkdownSpan
 	{
-		std::string Result;
-		Result.reserve(Line.size());
+		std::string Text;
+		std::string Url;
+		bool Bold = false;
+		bool Italic = false;
+		bool Code = false;
+	};
+
+	static bool IsWordChar(char Char)
+	{
+		return (Char >= '0' and Char <= '9') or (Char >= 'a' and Char <= 'z') or (Char >= 'A' and Char <= 'Z') or (unsigned char)Char >= 0x80;
+	}
+
+	static std::vector<MarkdownSpan> ParseInlineMarkdown(std::string_view Line)
+	{
+		std::vector<MarkdownSpan> Spans;
+		bool Bold = false;
+		bool Italic = false;
+		MarkdownSpan Current;
+		auto Flush = [&]()
+		{
+			if (not Current.Text.empty()) Spans.push_back(std::move(Current));
+			Current = MarkdownSpan();
+			Current.Bold = Bold;
+			Current.Italic = Italic;
+		};
+
 		for (size_t Idx = 0; Idx < Line.size(); Idx++)
 		{
 			char Char = Line[Idx];
-			if ((Char == '*' or Char == '_') and Idx + 1 < Line.size() and Line[Idx + 1] == Char)
+			char Next = Idx + 1 < Line.size() ? Line[Idx + 1] : '\0';
+			char Prev = Idx > 0 ? Line[Idx - 1] : '\0';
+
+			if (Char == '\\' and Next != '\0' and std::ispunct((unsigned char)Next))
 			{
+				Current.Text.push_back(Next);
 				Idx++;
 				continue;
 			}
-			if (Char == '`') continue;
-			if (Char == '!' and Idx + 1 < Line.size() and Line[Idx + 1] == '[') continue;
-			if (Char == '[')
+
+			if (Char == '`')
 			{
-				size_t Middle = Line.find("](", Idx);
-				size_t Close = Middle == std::string_view::npos ? std::string_view::npos : Line.find(')', Middle);
+				size_t Ticks = Line.find_first_not_of('`', Idx) - Idx;
+				if (Idx + Ticks > Line.size()) Ticks = Line.size() - Idx;
+				size_t Close = Line.find(Line.substr(Idx, Ticks), Idx + Ticks);
 				if (Close != std::string_view::npos)
 				{
-					Result.append(Line.substr(Idx + 1, Middle - Idx - 1));
+					Flush();
+					MarkdownSpan Code;
+					Code.Code = true;
+					std::string_view Inner = Line.substr(Idx + Ticks, Close - Idx - Ticks);
+					if (Inner.size() >= 2 and Inner.front() == ' ' and Inner.back() == ' ') Inner = Inner.substr(1, Inner.size() - 2);
+					Code.Text = Inner;
+					Spans.push_back(std::move(Code));
+					Idx = Close + Ticks - 1;
+					continue;
+				}
+			}
+
+			if (Char == '[' or (Char == '!' and Next == '['))
+			{
+				size_t Open = Char == '!' ? Idx + 1 : Idx;
+				size_t Middle = Line.find("](", Open);
+				size_t Close = Middle == std::string_view::npos ? std::string_view::npos : Line.find(')', Middle + 2);
+				if (Close != std::string_view::npos)
+				{
+					Flush();
+					MarkdownSpan Link;
+					Link.Bold = Bold;
+					Link.Italic = Italic;
+					Link.Text = Line.substr(Open + 1, Middle - Open - 1);
+					std::string_view Url = Line.substr(Middle + 2, Close - Middle - 2);
+					size_t Title = Url.find(' ');
+					if (Title != std::string_view::npos) Url = Url.substr(0, Title);
+					Link.Url = Url;
+					if (Link.Text.empty()) Link.Text = Link.Url;
+					Spans.push_back(std::move(Link));
 					Idx = Close;
 					continue;
 				}
 			}
-			Result.push_back(Char);
+
+			if (Char == '<')
+			{
+				size_t Close = Line.find('>', Idx);
+				std::string_view Inner = Close == std::string_view::npos ? std::string_view() : Line.substr(Idx + 1, Close - Idx - 1);
+				if ((Inner.starts_with("http://") or Inner.starts_with("https://")) and Inner.find(' ') == std::string_view::npos)
+				{
+					Flush();
+					MarkdownSpan Link;
+					Link.Bold = Bold;
+					Link.Italic = Italic;
+					Link.Text = Inner;
+					Link.Url = Inner;
+					Spans.push_back(std::move(Link));
+					Idx = Close;
+					continue;
+				}
+			}
+
+			if (Char == '*' or Char == '_')
+			{
+				bool Double = Next == Char;
+				size_t Length = Double ? 2 : 1;
+				std::string_view Delimiter = Line.substr(Idx, Length);
+				char After = Idx + Length < Line.size() ? Line[Idx + Length] : '\0';
+				bool& Flag = Double ? Bold : Italic;
+				bool Valid;
+				if (Flag) Valid = Prev != ' ' and Prev != '\0' and not (Char == '_' and IsWordChar(After));
+				else Valid = After != ' ' and After != '\0' and not (Char == '_' and IsWordChar(Prev)) and Line.find(Delimiter, Idx + Length + 1) != std::string_view::npos;
+				if (Valid)
+				{
+					Flag = not Flag;
+					Flush();
+					Idx += Length - 1;
+					continue;
+				}
+			}
+
+			Current.Text.push_back(Char);
 		}
-		return Result;
+		Flush();
+		return Spans;
+	}
+
+	static void RenderInlineMarkdown(std::string_view Line)
+	{
+		ImGuiWindow* Window = ::ImGui::GetCurrentWindow();
+		if (Window->SkipItems) return;
+
+		std::vector<MarkdownSpan> Spans = ParseInlineMarkdown(Line);
+		ImDrawList* DrawList = Window->DrawList;
+		const ImGuiStyle& Style = ::ImGui::GetStyle();
+		ImFont* BoldFont = ScriptFont::GetDefaultBold()->Get();
+		ImFont* MonoFont = ScriptFont::GetDefaultMono()->Get();
+
+		ImVec2 Start = ::ImGui::GetCursorScreenPos();
+		float WrapRight = Start.x + (std::max)(::ImGui::GetContentRegionAvail().x, 1.0f);
+		float LineHeight = ::ImGui::GetTextLineHeight();
+		ImVec2 Pos = Start;
+		float MaxX = Start.x;
+		bool WindowHovered = ::ImGui::IsWindowHovered();
+
+		for (const MarkdownSpan& Span : Spans)
+		{
+			ImFont* Font = Span.Code ? MonoFont : Span.Bold ? BoldFont : nullptr;
+			bool FakeBold = Span.Bold and not Span.Code and not Font;
+			if (Font) ::ImGui::PushFont(Font, 0.0f);
+
+			bool IsLink = not Span.Url.empty();
+			ImU32 Color = ::ImGui::GetColorU32(IsLink ? ImGuiCol_TextLink : ImGuiCol_Text);
+			float Ascent = ::ImGui::GetTextLineHeight();
+
+			std::string_view Text = Span.Text;
+			size_t Idx = 0;
+			while (Idx < Text.size())
+			{
+				size_t WordEnd = Text.find(' ', Idx);
+				if (WordEnd == std::string_view::npos) WordEnd = Text.size();
+				size_t SpaceEnd = Text.find_first_not_of(' ', WordEnd);
+				if (SpaceEnd == std::string_view::npos) SpaceEnd = Text.size();
+
+				const char* WordBegin = Text.data() + Idx;
+				const char* WordStop = Text.data() + WordEnd;
+				const char* SpacesStop = Text.data() + SpaceEnd;
+				float WordWidth = ::ImGui::CalcTextSize(WordBegin, WordStop).x;
+				float TotalWidth = ::ImGui::CalcTextSize(WordBegin, SpacesStop).x;
+
+				if (Pos.x > Start.x and Pos.x + WordWidth > WrapRight)
+				{
+					Pos.x = Start.x;
+					Pos.y += LineHeight;
+					if (WordBegin == WordStop)
+					{
+						Idx = SpaceEnd;
+						continue;
+					}
+				}
+
+				ImVec2 Min = Pos;
+				ImVec2 Max(Pos.x + (Span.Code ? TotalWidth : WordWidth), Pos.y + Ascent);
+				if (Span.Code) DrawList->AddRectFilled(ImVec2(Min.x - 1.0f, Min.y), ImVec2(Max.x + 1.0f, Max.y), ::ImGui::GetColorU32(ImGuiCol_FrameBg), Style.FrameRounding * 0.5f);
+
+				int VtxStart = DrawList->VtxBuffer.Size;
+				DrawList->AddText(Pos, Color, WordBegin, SpacesStop);
+				if (FakeBold) DrawList->AddText(ImVec2(Pos.x + 1.0f, Pos.y), Color, WordBegin, SpacesStop);
+				if (Span.Italic)
+				{
+					float Baseline = Pos.y + Ascent;
+					for (int Vtx = VtxStart; Vtx < DrawList->VtxBuffer.Size; Vtx++) DrawList->VtxBuffer[Vtx].pos.x += (Baseline - DrawList->VtxBuffer[Vtx].pos.y) * 0.2f;
+				}
+
+				if (IsLink and WordBegin != WordStop)
+				{
+					bool Hovered = WindowHovered and ::ImGui::IsMouseHoveringRect(Min, Max);
+					if (Hovered)
+					{
+						DrawList->AddLine(ImVec2(Min.x, Max.y - 1.0f), ImVec2(Max.x, Max.y - 1.0f), Color);
+						::ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+						::ImGui::SetTooltip("%s", Span.Url.c_str());
+						if (::ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+						{
+							ImGuiPlatformIO& Platform = ::ImGui::GetPlatformIO();
+							if (Platform.Platform_OpenInShellFn) Platform.Platform_OpenInShellFn(::ImGui::GetCurrentContext(), Span.Url.c_str());
+						}
+					}
+				}
+
+				Pos.x += TotalWidth;
+				MaxX = (std::max)(MaxX, Pos.x);
+				Idx = SpaceEnd;
+			}
+
+			if (Font) ::ImGui::PopFont();
+		}
+
+		ImRect Bounds(Start, ImVec2((std::max)(MaxX, Start.x), Pos.y + LineHeight));
+		::ImGui::ItemSize(Bounds);
+		::ImGui::ItemAdd(Bounds, 0);
 	}
 
 	static void MarkdownWrapped(std::string_view Line)
 	{
-		std::string Stripped = StripInlineMarkdown(Line);
-		::ImGui::TextWrapped("%s", Stripped.c_str());
+		RenderInlineMarkdown(Line);
 	}
 
 	static void RenderMarkdownLine(std::string_view Line, bool& InCode)
@@ -933,10 +1188,8 @@ namespace Gecko::Exports::ImGui
 		if (IndentWidth > 0.0f) ::ImGui::Unindent(IndentWidth);
 	}
 
-	static void MarkdownAs(const std::u8string& Text)
+	static void RenderMarkdown(std::string_view All)
 	{
-		if (not CanRender()) return;
-		std::string_view All(Str(Text), Text.size());
 		bool InCode = false;
 		size_t Start = 0;
 		while (Start <= All.size())
@@ -948,6 +1201,12 @@ namespace Gecko::Exports::ImGui
 			RenderMarkdownLine(Line, InCode);
 			Start = End + 1;
 		}
+	}
+
+	static void MarkdownAs(const std::u8string& Text)
+	{
+		if (not CanRender()) return;
+		RenderMarkdown(std::string_view(Str(Text), Text.size()));
 	}
 	WIDGET_EXPORT("void Markdown(const string&in str)", MarkdownAs);
 
@@ -1173,10 +1432,12 @@ namespace Gecko::Exports::ImGui
 	since   v1.0.0
 	!CompatMeta
 	*/
+	using InputTextForward = std::function<void(ImGuiInputTextCallbackData*)>;
+
 	struct InputTextUserData
 	{
 		std::string* Buffer;
-		asIScriptFunction* Callback;
+		const InputTextForward* Callback;
 	};
 
 	static int InputTextCallbackFn(ImGuiInputTextCallbackData* Data)
@@ -1189,31 +1450,38 @@ namespace Gecko::Exports::ImGui
 			return 0;
 		}
 
-		CallScriptFunction(User->Callback, [Data](asIScriptContext* Ctx) { Ctx->SetArgObject(0, Data); });
+		if (*User->Callback) (*User->Callback)(Data);
 		return 0;
+	}
+
+	static std::string InputTextCore(const char* Label, const std::string& Text, bool& Edited, int Flags, const InputTextForward& Callback, const ImVec2* MultilineSize)
+	{
+		std::string Buffer = Text;
+		InputTextUserData User{ &Buffer, &Callback };
+		int UseFlags = (Flags | ImGuiInputTextFlags_CallbackResize) & ~(int)ImGuiInputTextFlags_Multiline;
+		if (MultilineSize)
+		{
+			UseFlags &= ~(int)ImGuiInputTextFlags_CallbackHistory;
+			if (UseFlags & ImGuiInputTextFlags_AllowTabInput) UseFlags &= ~(int)ImGuiInputTextFlags_CallbackCompletion;
+			Edited = ::ImGui::InputTextMultiline(Label, Buffer.data(), Buffer.capacity() + 1, *MultilineSize, UseFlags, InputTextCallbackFn, &User);
+		}
+		else
+		{
+			Edited = ::ImGui::InputText(Label, Buffer.data(), Buffer.capacity() + 1, UseFlags, InputTextCallbackFn, &User);
+		}
+		return std::string(Buffer.c_str(), strlen(Buffer.c_str()));
 	}
 
 	static std::string InputTextImpl(const std::u8string& Label, const std::u8string& Text, bool* Changed, int Flags, asIScriptFunction* Callback, const ImVec2* MultilineSize)
 	{
-		std::string Buffer(Str(Text), Text.size());
-		std::string Result = Buffer;
+		std::string Result(Str(Text), Text.size());
 		bool Edited = false;
 
 		if (CanRender())
 		{
-			InputTextUserData User{ &Buffer, Callback };
-			int UseFlags = (Flags | ImGuiInputTextFlags_CallbackResize) & ~(int)ImGuiInputTextFlags_Multiline;
-			if (MultilineSize)
-			{
-				UseFlags &= ~(int)ImGuiInputTextFlags_CallbackHistory;
-				if (UseFlags & ImGuiInputTextFlags_AllowTabInput) UseFlags &= ~(int)ImGuiInputTextFlags_CallbackCompletion;
-				Edited = ::ImGui::InputTextMultiline(Str(Label), Buffer.data(), Buffer.capacity() + 1, *MultilineSize, UseFlags, InputTextCallbackFn, &User);
-			}
-			else
-			{
-				Edited = ::ImGui::InputText(Str(Label), Buffer.data(), Buffer.capacity() + 1, UseFlags, InputTextCallbackFn, &User);
-			}
-			Result.assign(Buffer.c_str(), strlen(Buffer.c_str()));
+			InputTextForward Forward;
+			if (Callback) Forward = [Callback](ImGuiInputTextCallbackData* Data) { CallScriptFunction(Callback, [Data](asIScriptContext* Ctx) { Ctx->SetArgObject(0, Data); }); };
+			Result = InputTextCore(Str(Label), Result, Edited, Flags, Forward, MultilineSize);
 		}
 
 		if (Callback) Callback->Release();
@@ -1530,14 +1798,23 @@ namespace Gecko::Exports::ImGui
 		return nullptr;
 	}
 
+	static void RenderNodTree(CMwNod* Nod, std::function<void(CMwNod*, CMwMemberInfo*)> MemberCallback)
+	{
+		NodExplorerModule* Explorer = Nod ? FindNodExplorer() : nullptr;
+		if (not Explorer) return;
+		Explorer->MemberCallback = std::move(MemberCallback);
+		Explorer->RenderNod(Nod, "Nod");
+		Explorer->MemberCallback = nullptr;
+	}
+
 	static void NodTreeAs(CMwNod* Nod, asIScriptFunction* Callback)
 	{
-		NodExplorerModule* Explorer = CanRender() and Nod ? FindNodExplorer() : nullptr;
-		if (Explorer)
+		if (CanRender() and Nod)
 		{
+			std::function<void(CMwNod*, CMwMemberInfo*)> Forward;
 			if (Callback)
 			{
-				Explorer->MemberCallback = [Callback](CMwNod* Owner, CMwMemberInfo* Member)
+				Forward = [Callback](CMwNod* Owner, CMwMemberInfo* Member)
 				{
 					CallScriptFunction(Callback, [Owner, Member](asIScriptContext* Ctx)
 					{
@@ -1546,16 +1823,114 @@ namespace Gecko::Exports::ImGui
 					});
 				};
 			}
-			Explorer->RenderNod(Nod, "Nod");
-			Explorer->MemberCallback = nullptr;
+			RenderNodTree(Nod, std::move(Forward));
 		}
 		if (Callback) Callback->Release();
 	}
 	WIDGET_EXPORT("void NodTree(CMwNod@ nod, NodTreeMemberCallback@ memberCallback = null)", NodTreeAs);
 
+	static bool ClipperCanRender()
+	{
+		if (Gecko::TheScriptManager->IsExecutingRenderCallback()) return true;
+		UiError("UI functions can only be called from render callbacks");
+		return false;
+	}
+
+	static void ClipperEnd(ImGuiListClipper* Self)
+	{
+		if (!Self->TempData) return;
+		if (!Gecko::TheScriptManager->IsExecutingRenderCallback()) Self->DisplayStart = -1;
+		Self->End();
+	}
+
+	static void ClipperBegin(int ItemsCount, float ItemsHeight, ImGuiListClipper* Self)
+	{
+		ClipperEnd(Self);
+		Self->ItemsCount = ItemsCount;
+		Self->ItemsHeight = ItemsHeight;
+		Self->DisplayStart = -1;
+		Self->DisplayEnd = 0;
+		if (ClipperCanRender()) Self->Begin(ItemsCount, ItemsHeight);
+	}
+
+	/*
+	!CompatMeta
+	for     UI
+	with    ~ListClipper()
+	with    ListClipper(int items_count = -1, float items_height = -1.0f)
+	being   behavior
+	of      ListClipper
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	static void Clipper_Construct(int ItemsCount, float ItemsHeight, ImGuiListClipper* Self)
+	{
+		new (Self) ImGuiListClipper();
+		ClipperBegin(ItemsCount, ItemsHeight, Self);
+	}
+	WIDGET_BEHAVIOUR("ListClipper", asBEHAVE_CONSTRUCT, "void f(int items_count = -1, float items_height = -1.0f)", Clipper_Construct);
+
+	static void Clipper_Destruct(ImGuiListClipper* Self)
+	{
+		ClipperEnd(Self);
+		Self->~ImGuiListClipper();
+	}
+	WIDGET_BEHAVIOUR("ListClipper", asBEHAVE_DESTRUCT, "void f()", Clipper_Destruct);
+
+	/*
+	!CompatMeta
+	for     UI
+	with    void Begin(int items_count, float items_height = -1.0f)
+	with    bool Step()
+	with    void End()
+	being   method
+	of      ListClipper
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	WIDGET_METHOD("ListClipper", "void Begin(int items_count, float items_height = -1.0f)", ClipperBegin);
+
+	static bool Clipper_Step(ImGuiListClipper* Self)
+	{
+		if (!ClipperCanRender() or !Self->TempData) return false;
+		return Self->Step();
+	}
+	WIDGET_METHOD("ListClipper", "bool Step()", Clipper_Step);
+
+	static void Clipper_End(ImGuiListClipper* Self)
+	{
+		if (ClipperCanRender()) ClipperEnd(Self);
+	}
+	WIDGET_METHOD("ListClipper", "void End()", Clipper_End);
+
+	/*
+	!CompatMeta
+	for     UI
+	with    int DisplayStart
+	with    int DisplayEnd
+	with    int ItemsCount
+	with    float ItemsHeight
+	as      const int DisplayStart
+	as      const int DisplayEnd
+	as      const int ItemsCount
+	as      const float ItemsHeight
+	being   prop
+	of      ListClipper
+	declare full
+	since   v1.0.0
+	!CompatMeta
+	*/
+	WIDGET_PROP("ListClipper", "const int DisplayStart", asOFFSET(ImGuiListClipper, DisplayStart));
+	WIDGET_PROP("ListClipper", "const int DisplayEnd", asOFFSET(ImGuiListClipper, DisplayEnd));
+	WIDGET_PROP("ListClipper", "const int ItemsCount", asOFFSET(ImGuiListClipper, ItemsCount));
+	WIDGET_PROP("ListClipper", "const float ItemsHeight", asOFFSET(ImGuiListClipper, ItemsHeight));
+
 	void RegisterWidgets(asIScriptEngine* Engine)
 	{
 		Engine->SetDefaultNamespace("UI");
+		Engine->RegisterObjectType("ListClipper", sizeof(ImGuiListClipper), asOBJ_VALUE | asOBJ_APP_CLASS_CD);
 		Engine->RegisterObjectType("InputTextCallbackData", 0, asOBJ_REF | asOBJ_NOCOUNT);
 		Engine->RegisterObjectType("TableSortSpecs", 0, asOBJ_REF | asOBJ_NOCOUNT);
 		Engine->RegisterObjectType("TableColumnSortSpecs", sizeof(ImGuiTableColumnSortSpecs), asOBJ_VALUE | asGetTypeTraits<ImGuiTableColumnSortSpecs>());
@@ -1564,5 +1939,125 @@ namespace Gecko::Exports::ImGui
 		Engine->SetDefaultNamespace("");
 
 		RegisterAll(Engine, s_WidgetExports);
+	}
+}
+
+namespace TwinkieX::UI
+{
+	namespace GI = Gecko::Exports::ImGui;
+
+	static bool InFrame()
+	{
+		ImGuiContext* Context = ::ImGui::GetCurrentContext();
+		return Context and Context->WithinFrameScope and Context->CurrentWindow;
+	}
+
+	float GetScale() { return GI::GetScaleAs(); }
+
+	std::string CurrentActionMap()
+	{
+		try
+		{
+			return GI::CurrentActionMapAs();
+		}
+		catch (...)
+		{
+			return {};
+		}
+	}
+
+	void ShowNotification(const std::string& Text, int32_t TimeMs) { ::ShowNotification(Text, TimeMs); }
+	void ShowNotification(const std::string& Header, const std::string& Text, int32_t TimeMs) { ::ShowNotification(Header, Text, TimeMs); }
+	void ShowNotification(const std::string& Header, const std::string& Text, const ImVec4& Background, int32_t TimeMs) { ::ShowNotification(Header, Text, Background, TimeMs); }
+
+	void Markdown(const std::string& Text)
+	{
+		if (InFrame()) GI::RenderMarkdown(Text);
+	}
+
+	static std::string RunInputText(const std::string& Label, const std::string& Text, bool& Changed, ImGuiInputTextFlags Flags, const InputTextCallback& Callback, const ImVec2* MultilineSize)
+	{
+		Changed = false;
+		if (not InFrame()) return Text;
+		return GI::InputTextCore(Label.c_str(), Text, Changed, Flags, Callback, MultilineSize);
+	}
+
+	std::string InputText(const std::string& Label, const std::string& Text, ImGuiInputTextFlags Flags, InputTextCallback Callback)
+	{
+		bool Changed = false;
+		return RunInputText(Label, Text, Changed, Flags, Callback, nullptr);
+	}
+
+	std::string InputText(const std::string& Label, const std::string& Text, bool& Changed, ImGuiInputTextFlags Flags, InputTextCallback Callback)
+	{
+		return RunInputText(Label, Text, Changed, Flags, Callback, nullptr);
+	}
+
+	std::string InputTextMultiline(const std::string& Label, const std::string& Text, const ImVec2& Size, ImGuiInputTextFlags Flags, InputTextCallback Callback)
+	{
+		bool Changed = false;
+		return RunInputText(Label, Text, Changed, Flags, Callback, &Size);
+	}
+
+	std::string InputTextMultiline(const std::string& Label, const std::string& Text, bool& Changed, const ImVec2& Size, ImGuiInputTextFlags Flags, InputTextCallback Callback)
+	{
+		return RunInputText(Label, Text, Changed, Flags, Callback, &Size);
+	}
+
+	bool ButtonColored(const std::string& Label, float H, float S, float V, const ImVec2& Size)
+	{
+		return InFrame() and GI::ButtonColoredImpl(Label.c_str(), H, S, V, Size);
+	}
+
+	void TreeAdvanceToLabelPos()
+	{
+		if (InFrame()) GI::AdvanceToLabelPos();
+	}
+
+	void SeparatorTextOpenplanet(const std::string& Label)
+	{
+		if (InFrame()) GI::SeparatorTextOpenplanetImpl(Label.c_str());
+	}
+
+	void TextAligned(float AlignX, float SizeX, const std::string& Text)
+	{
+		if (InFrame()) GI::TextAlignedImpl(AlignX, SizeX, Text.data(), Text.data() + Text.size());
+	}
+
+	void TextWrappedWindow(const std::string& Text, float NewLinePadding, float ExtraWrapSize)
+	{
+		if (InFrame()) GI::TextWrappedWindowImpl(Text.data(), Text.data() + Text.size(), NewLinePadding, ExtraWrapSize);
+	}
+
+	void BeginFormattingGroup()
+	{
+		if (InFrame()) ::ImGui::BeginFormattingGroup();
+	}
+
+	void EndFormattingGroup()
+	{
+		if (InFrame()) ::ImGui::EndFormattingGroup();
+	}
+
+	float GetWindowContentRegionWidth() { return InFrame() ? GI::WindowContentRegionWidth() : 0.0f; }
+	ImVec2 GetWindowContentRegionMin() { return InFrame() ? GI::WindowContentRegionMin() : ImVec2(0.0f, 0.0f); }
+	ImVec2 GetWindowContentRegionMax() { return InFrame() ? GI::WindowContentRegionMax() : ImVec2(0.0f, 0.0f); }
+	ImVec2 GetContentRegionMax() { return InFrame() ? GI::ContentRegionMax() : ImVec2(0.0f, 0.0f); }
+
+	ImVec4 HSV(float H, float S, float V)
+	{
+		auto Color = GI::HSVAs(H, S, V);
+		return ImVec4(Color.x, Color.y, Color.z, Color.w);
+	}
+
+	std::array<float, 3> ToHSV(float R, float G, float B)
+	{
+		auto Color = GI::ToHSVAs(R, G, B);
+		return {{ Color.x, Color.y, Color.z }};
+	}
+
+	void NodTree(CMwNod* Nod, NodTreeMemberCallback MemberCallback)
+	{
+		if (InFrame()) GI::RenderNodTree(Nod, std::move(MemberCallback));
 	}
 }

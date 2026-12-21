@@ -1,6 +1,9 @@
 #include "pch.h"
 #include "PluginSettings.h"
 #include "ScriptManager.h"
+#include <Twinkie/Twinkie.h>
+#include <Modules/IModule.h>
+#include <Gecko/Exports/Tests/Tests.h>
 #include <Gecko/Exports/Math/Math.h>
 
 #include <algorithm>
@@ -63,11 +66,25 @@ namespace Gecko
 	{
 		for (asUINT Idx = 0; EnumType && Idx < EnumType->GetEnumValueCount(); Idx++)
 		{
-			int Option = 0;
+			asINT64 Option = 0;
 			const char* OptionName = EnumType->GetEnumValueByIndex(Idx, &Option);
 			if (OptionName && Option == Value) return OptionName;
 		}
 		return std::to_string(Value);
+	}
+
+	std::vector<std::pair<std::string, int32_t>> SettingEnumOptions(const PluginSetting& Setting)
+	{
+		if (!Setting.EnumType) return Setting.EnumValues;
+
+		std::vector<std::pair<std::string, int32_t>> Options;
+		for (asUINT Idx = 0; Idx < Setting.EnumType->GetEnumValueCount(); Idx++)
+		{
+			asINT64 Option = 0;
+			const char* OptionName = Setting.EnumType->GetEnumValueByIndex(Idx, &Option);
+			Options.emplace_back(OptionName ? OptionName : "?", (int32_t)Option);
+		}
+		return Options;
 	}
 
 	bool SettingsSection::Get(const std::string& Key, std::string& Out) const
@@ -196,6 +213,11 @@ namespace Gecko
 		if (Type == SettingType::Bool) return sizeof(bool);
 		if (Type == SettingType::String || Type == SettingType::Unknown) return 0;
 		return ComponentCount(Type) * ComponentSize(ComponentDataType(Type));
+	}
+
+	size_t SettingValueSize(SettingType Type)
+	{
+		return ValueSize(Type);
 	}
 
 	template <typename T>
@@ -338,12 +360,9 @@ namespace Gecko
 			}
 
 			std::string_view ValueName = Trim(Text);
-			for (asUINT Idx = 0; EnumType && Idx < EnumType->GetEnumValueCount(); Idx++)
+			for (const auto& [OptionName, Option] : SettingEnumOptions(*this))
 			{
-				int Option = 0;
-				const char* OptionName = EnumType->GetEnumValueByIndex(Idx, &Option);
-				if (!OptionName || ValueName != OptionName) continue;
-
+				if (ValueName != OptionName) continue;
 				*(int32_t*)Address = Option;
 				return true;
 			}
@@ -606,11 +625,11 @@ namespace Gecko
 
 		for (asUINT Idx = 0; Idx < EnumType->GetEnumValueCount(); Idx++)
 		{
-			int Option = 0;
+			asINT64 Option = 0;
 			const char* OptionName = EnumType->GetEnumValueByIndex(Idx, &Option);
 			if (!OptionName || ValueName != OptionName) continue;
 
-			Condition.EnumValue = Option;
+			Condition.EnumValue = (int32_t)Option;
 			return Condition;
 		}
 
@@ -629,6 +648,7 @@ namespace Gecko
 	{
 		Owner.Settings.clear();
 		Owner.SettingsTabs.clear();
+		Owner.Tests.clear();
 		if (!Module) return;
 
 		asIScriptEngine* Engine = Module->GetEngine();
@@ -752,6 +772,11 @@ namespace Gecko
 			for (const std::string& Entry : Builder.GetMetadataForFunc(Function))
 			{
 				ParsedMetadata Parsed = ParseMetadata(Entry);
+				if (EqualsNoCase(Parsed.Kind, "Test"))
+				{
+					if (Exports::Tests::AcceptTestFunction(Function)) Owner.Tests.push_back(Function);
+					continue;
+				}
 				if (!EqualsNoCase(Parsed.Kind, "SettingsTab")) continue;
 
 				if (Function->GetReturnTypeId() != asTYPEID_VOID || Function->GetParamCount() != 0)
@@ -836,6 +861,7 @@ namespace Gecko
 
 	void NotifySettingChanged(PluginSetting& Setting)
 	{
+		if (Setting.ModuleOwner) Setting.ModuleOwner->OnSettingsChanged();
 		if (!TheScriptManager || !Setting.Owner) return;
 
 		if (Setting.OnChange) TheScriptManager->CallFunction(*Setting.Owner, Setting.OnChange, CallbackType::OnSettingsChanged);
@@ -874,19 +900,23 @@ namespace Gecko
 	static bool RenderEnum(PluginSetting& Setting, const char* Label)
 	{
 		int32_t& Value = *(int32_t*)Setting.Address;
-		std::string Preview = SettingEnumValueName(Setting.EnumType, Value);
+		std::vector<std::pair<std::string, int32_t>> Options = SettingEnumOptions(Setting);
+		std::string Preview = std::to_string(Value);
+		for (const auto& [OptionName, Option] : Options)
+		{
+			if (Option == Value) Preview = OptionName;
+		}
 
 		bool Changed = false;
 		if (ImGui::BeginCombo(Label, Preview.c_str()))
 		{
-			for (asUINT Idx = 0; Setting.EnumType && Idx < Setting.EnumType->GetEnumValueCount(); Idx++)
+			for (size_t Idx = 0; Idx < Options.size(); Idx++)
 			{
-				int Option = 0;
-				const char* OptionName = Setting.EnumType->GetEnumValueByIndex(Idx, &Option);
+				const auto& [OptionName, Option] = Options[Idx];
 				bool Selected = Option == Value;
 
 				ImGui::PushID((int)Idx);
-				if (ImGui::Selectable(OptionName ? OptionName : "?", Selected) && !Selected)
+				if (ImGui::Selectable(OptionName.c_str(), Selected) && !Selected)
 				{
 					Value = Option;
 					Changed = true;
@@ -969,12 +999,13 @@ namespace Gecko
 
 	bool RenderSetting(PluginSetting& Setting)
 	{
-		if (!Setting.Owner || !Setting.Address) return false;
+		if ((!Setting.Owner && !Setting.ModuleOwner) || !Setting.Address) return false;
 		if (Setting.If && !EvaluateCondition(Setting, *Setting.If)) return false;
 		bool Enabled = !Setting.EnableIf || EvaluateCondition(Setting, *Setting.EnableIf);
 
 		ImGui::PushID(Setting.Address);
 		if (Setting.BeforeRender && TheScriptManager) TheScriptManager->CallFunction(*Setting.Owner, Setting.BeforeRender, CallbackType::RenderSettings);
+		if (Setting.ModuleBeforeRender) Setting.ModuleBeforeRender();
 
 		ImGui::BeginDisabled(!Enabled);
 		bool Changed = RenderValue(Setting, Setting.Name.c_str());
@@ -987,7 +1018,14 @@ namespace Gecko
 			ImGui::SetItemTooltip("%s", Setting.Description.c_str());
 		}
 
+		if (gTwinkie.Options.ShowSettingVarNames)
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("%s", Setting.Namespace.empty() ? Setting.VarName.c_str() : (Setting.Namespace + "::" + Setting.VarName).c_str());
+		}
+
 		if (Setting.AfterRender && TheScriptManager) TheScriptManager->CallFunction(*Setting.Owner, Setting.AfterRender, CallbackType::RenderSettings);
+		if (Setting.ModuleAfterRender) Setting.ModuleAfterRender();
 		ImGui::PopID();
 
 		if (Changed) NotifySettingChanged(Setting);

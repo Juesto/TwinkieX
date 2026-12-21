@@ -92,24 +92,28 @@ namespace Gecko::Exports::ImGui
 
 	static bool BeginPlot(const std::string& TitleId, const vec2& Size, int Flags)
 	{
-		return CanRender() && ImPlot::BeginPlot(TitleId.c_str(), ToIm(Size), Flags);
+		if (!CanRender() || !ImPlot::BeginPlot(TitleId.c_str(), ToIm(Size), Flags)) return false;
+		PushItem(UiItem::Plot, [] { ImPlot::EndPlot(); });
+		return true;
 	}
 
 	static void EndPlot()
 	{
-		if (InPlot()) ImPlot::EndPlot();
+		if (CanRender()) PopItem(UiItem::Plot);
 	}
 
 	static bool BeginSubplots(const std::string& TitleId, int Rows, int Cols, const vec2& Size, int Flags)
 	{
 		if (!CanRender()) return false;
 		if (Rows <= 0 || Cols <= 0) return Fail("BeginSubplots needs at least one row and one column");
-		return ImPlot::BeginSubplots(TitleId.c_str(), Rows, Cols, ToIm(Size), Flags);
+		if (!ImPlot::BeginSubplots(TitleId.c_str(), Rows, Cols, ToIm(Size), Flags)) return false;
+		PushItem(UiItem::Plot, [] { ImPlot::EndSubplots(); });
+		return true;
 	}
 
 	static void EndSubplots()
 	{
-		if (InSubplots()) ImPlot::EndSubplots();
+		if (CanRender()) PopItem(UiItem::Plot);
 	}
 
 	static void SetupAxis(int Axis, const std::string& Label, int Flags)
@@ -188,14 +192,17 @@ namespace Gecko::Exports::ImGui
 	{
 		if (!CanRender()) return;
 		if (Colormap < 0 || Colormap >= ImPlot::GetColormapCount()) Fail("Invalid colormap");
-		else ImPlot::PushColormap(Colormap);
+		else
+		{
+			ImPlot::PushColormap(Colormap);
+			PushItem(UiItem::PlotColormap, [] { ImPlot::PopColormap(); });
+		}
 	}
 
 	static void PopColormap(int Count)
 	{
 		if (!CanRender()) return;
-		if (Count < 0 || Count > GImPlot->ColormapModifiers.Size) Fail("PopColormap popped more than was pushed");
-		else if (Count > 0) ImPlot::PopColormap(Count);
+		PopItems(UiItem::PlotColormap, Count, "PopColormap");
 	}
 
 	static void SetNextLineStyle(const vec4& Color, float Weight)

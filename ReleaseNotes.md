@@ -1,8 +1,11 @@
 Basic:
 - Improved compatibility with Openplanet (see https://twinkietweaks.github.io/TwinkieX/)
 - Removed support for raw .as files
+- Removed built-in C++ support for rich presence in favour of (later implemented) Angelscript built-in plugin
 - Added .op, folder support
 - Added more types for nod explorer
+- Added .txm C++ module support
+- Added the Fid Explorer and Pack Explorer modules, for browsing the game's files, loading and extracting them, and opening their nods in the nod explorer
 - Added stable approach for hooking
 - Fixed several instability issues
 
@@ -17,7 +20,13 @@ Detail:
 - Added the rest of the UI namespace, including popups, child windows, drags, sliders, text input callbacks, table sorting, notifications, Markdown and NodTree
 - UI, UI::Plot and nvg functions now throw when they're used wrong: outside render callbacks, with invalid arguments, or with End and Pop calls that don't match a Begin or Push
 - C++ modules can show notifications with ShowNotification
+- C++ modules can now do everything plugins can
 - Added PROC, ACTION and MwId support to the nod explorer and the C++ API
+- The nod explorer shows the file a nod was loaded from next to its name, and its fid as an entry you can open
+- The nod explorer can edit strings, shows a formatted preview of a string when you right-click it, and shows and edits arrays of values (numbers, vectors, colors, ids, strings)
+- Lists that share their memory with other members in the 32-bit games are now read correctly by scripts, C++ modules, and the nod explorer.
+- The nod explorer shows read-only members as text with an option to edit them anyway
+- TwinkieX creates the folders in Documents\TwinkieX when they're missing
 - Logs are now more detailed, with timestamps, with debug builds being more verbose
 - C++ modules are now .txm files: a zip archive with a ...X86.dll and a ...X64.dll at its root.
 - Removed TwinkTrackmania::GetInputPort from the C++ API
@@ -27,14 +36,42 @@ Detail:
 - Added the Regex, Crypto and Display namespaces, and Math::Randomizer
 - Added request and response headers, ResponseCode, Error and Json to Net::HttpRequest, and Net::FormPair with ParseUrlEncodedForm and WriteUrlEncodedForm
 - Added Icons::GetAll
-- Added the Meta version functions, which report the Openplanet version TwinkieX is compatible with, and Meta::UrlProtocol, LoadPlugin, ReloadPlugin, UnloadPlugin, Terminate and ResetOverlayStyle
+- Added the Meta version functions, which report the Openplanet version TwinkieX is compatible with, and other stuff in the Meta:: namespace
 - Added OpenBrowserURL, OpenExplorerPath, PrintActiveContextStack and ExploreNod, which opens a nod in a new tab in the nod explorer
-- Added GetCmdBufferCore and GetSystemConfig
+- Added GetCmdBufferCore, GetSystemConfig and GetFidFromNod
+- Added the Fids namespace
+- Added the Import namespace
+- Added the Audio namespace
+- Added the Discord namespace, and removed TwinkieX's own rich presence.
+- Added the XML namespace
+- Added the SQLite namespace
+- Added Net::Socket
+- Added the Tests namespace
+- Added UI::ListClipper, Import::Ref, Meta::PluginIndex and Meta::PluginIndexItem
+- Added the RGBAColor and DataRef types for nod members, and the MwSArray, MwStridedArray, MwFastBufferCat, MwRefBuffer, MwNodPool, MwVirtualArray and MwArrayInPlaceDyn containers
+- MwFastBuffer can be created, copied and grown from scripts, including buffers owned by the game, and gained Remove and RemoveRange.
 - Added Dev::Get, Dev::Set, Dev::InterceptProc and Dev::ResetInterceptProc, and the CMwStack type for intercepted PROCs
-- Added MwMemberInfo.Name, MwMemberInfo.NameDescriptive and MwClassInfo.UserName to Reflection, and SConstString and SConstStringInt
+- Added MwMemberInfo.Name, MwMemberInfo.NameDescriptive and MwClassInfo.UserName to Reflection, and SConstString and SConstStringInt. NameDescriptive is the game's descriptive member name in TM1, TMO, TMSX and TMNESWC, and the member's name in the other games
+- Fids::Preload loads the file through the game, and Fids::Extract copies a packed file to disk through the game
 - CMwStack.CurrentString and CurrentWString changes are written back to the intercepted PROC's arguments
 - UI::CurrentActionMap returns the game's current input action map
+- UI::IsGameUIVisible is false while the race interface is hidden
+- UI calls can now be unrolled if invalid
+- The game classes register much faster at startup
+- The installers also install the Visual C++ runtime and d3dcompiler_47.dll when they're missing
+- A plugin disabled for running past its time limit is now logged
+- UI::Markdown renders bold, italics, code spans and links
+- Added UI::Col::DragDropTargetBg
+- Plugins are also loaded from the TwinkieX\Scripts folder in the game's folder, where Plugin.Source is ApplicationFolder
+- Meta::UnloadPlugin removes the plugin from memory, and Meta::UnloadedPlugins also lists plugins on disk that aren't loaded
+- Added a preferred text editor setting, which Meta::OpenTextEditor uses to open files at a line
+- LoadOverlayStyle accepts every ImGui style field and color by name, and ReloadOverlayStyle loads TwinkieX\DefaultStyle.toml in the game's folder when no style was loaded
+- Improved the settings menu
+- Improved the menu bar
+- Meta::IsDeveloperMode follows the "Enable developer mode on startup" setting, and the Developer menu is hidden when it's off
 - MwClassInfo.Members, GetMember, FileExtension and Description can be used on const class infos, like the ones Reflection::TypeOf returns
+- IO::FromUserGameFolder gets the user folder from the game
+- Reflection::TypeOf(null) returns null and Reflection::GetRefCount(null) returns 0, instead of crashing the game, and GetRefCount returns the nod's real reference count
 - Fixed MwClassInfo.FileExtension returning an empty string when the class has an extension
 - Fixed Net::HttpRequest.StartToFile writing past the end of each downloaded chunk
 - Fixed the game sometimes freezing while starting, when the About window's image was created on TwinkieX's startup thread
