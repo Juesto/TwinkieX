@@ -63,28 +63,27 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$env:OUTPUT_DIR" | Out-Null
 
           $configs = @(
-            @{ Config = "Release"; Platform = "x64" },
-            @{ Config = "Release"; Platform = "x86" }
+            @{ Platform = "x64" },
+            @{ Platform = "x86" }
           )
 
           $games = @(
-            @{ Config = "TMCN"; Platform = "x64" },
-            @{ Config = "ESWC"; Platform = "x86" },
-            @{ Config = "TMU";  Platform = "x86" },
-            @{ Config = "TMO";  Platform = "x86" },
-            @{ Config = "TMSX"; Platform = "x86" },
-            @{ Config = "TM1";  Platform = "x86" }
+            @{ Game = "TMCN" },
+            @{ Game = "ESWC"},
+            @{ Game = "TMU" },
+            @{ Game = "TMO" },
+            @{ Game = "TMSX" },
+            @{ Game = "TM1" }
           )
 
           foreach ($c in $configs) {
-            $config = $c.Config
             $platform = $c.Platform
             $msPlatform = if ($platform -eq "x86") { "Win32" } else { $platform }
 
             Write-Host "Building $config ($platform)"
 
             msbuild TwinkieX.sln `
-              /p:Configuration=$config `
+              /p:Configuration=Release `
               /p:Platform=$platform `
               /p:IncludePath="${{ github.workspace }}/TwinkieX/Includes" `
               /m
@@ -92,7 +91,7 @@ jobs:
           }
             foreach ($g in $games) {
             Write-Host "Creating installer for $($g.Config)"
-            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$($g.Config).nsi"
+            makensis "${{ github.workspace }}/NSIS/Scripts/Installer$($g.Game).nsi"
             if ($LASTEXITCODE -ne 0) {
               Write-Host "nsis failed for $($g.Config) "
             }
